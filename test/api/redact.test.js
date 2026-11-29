@@ -120,6 +120,23 @@ const { check, report } = results();
     nothing.count === 0 && nothing.found.length === 0, JSON.stringify(nothing));
   check('and comes back unchanged', nothing.text.includes('SHOP 28.00'), brief(nothing.text));
 
+  // Rows from a spreadsheet: cells separated by tabs, amounts often whole
+  // numbers. Neighbouring cells must never join up into one long "account
+  // number" — that wiped every figure on an Excel statement.
+  const sheet = redact([
+    'Date\tDescription\tDebit\tCredit\tBalance',
+    '02 Sep 2026\tENOC 1043\t84\t\t25000',
+    '03 Sep 2026\tSALARY\t\t20000\t45000',
+    '15 Aug 2026\tIKEA JEBEL ALI\t1450\t\t30442.75',
+  ].join('\n'));
+  check('amounts in neighbouring spreadsheet cells are not read as an account number',
+    !sheet.text.includes('[removed]') && sheet.count === 0, brief(sheet.text));
+  check('and every figure on the sheet survives',
+    ['84', '25000', '20000', '45000', '1450', '30442.75'].every((n) => sheet.text.includes(n)), brief(sheet.text));
+  const sheetAccount = redact('Account\t04-11-887342\n03 Sep 2026\tSHOP\t28\t\t1200');
+  check('but an account number inside one cell is still taken out',
+    !sheetAccount.text.includes('887342') && kinds(sheetAccount).includes('account'), brief(sheetAccount.text));
+
   const empty = redact('');
   check('an empty statement does not throw', empty.text === '' && empty.count === 0);
 

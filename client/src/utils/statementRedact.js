@@ -95,7 +95,7 @@ export function redact(text) {
   const found = new Map();
   const note = (kind) => found.set(kind, (found.get(kind) ?? 0) + 1);
 
-  const scrub = (line) =>
+  const scrubCell = (cell) =>
     RULES.reduce(
       (soFar, rule) =>
         soFar.replace(rule.re, (match) => {
@@ -103,8 +103,15 @@ export function redact(text) {
           note(rule.kind);
           return MARK;
         }),
-      line
+      cell
     );
+  // A tab is a cell boundary, and nothing hidden here spans two cells. Rows
+  // from a spreadsheet — an Excel file, or rows pasted from one — separate
+  // their cells with tabs, and the account rule counts whitespace as part of a
+  // number: a debit of 1450 beside a balance of 30442 read as one nine-digit
+  // account number. On a sheet of whole amounts that removed every figure, so
+  // the reading came back with no transactions at all.
+  const scrub = (line) => line.split('\t').map(scrubCell).join('\t');
 
   const lines = text.split('\n');
   const end = headerEnd(lines);

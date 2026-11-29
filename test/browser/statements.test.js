@@ -241,6 +241,12 @@ const check = (name, ok, detail = '') => {
   check('a row keeps its cells in order on one line', /04 Aug 2026\s+CARREFOUR MALL OF EMIRATES\s+412\.75\s+11989\.25/.test(sheet));
   check('figures read as written, not as floating-point noise', sheet.includes('96.5') && !sheet.includes('96.5000'));
   check('and a hidden sheet stays hidden', !sheet.includes('HIDDEN WORKINGS'));
+  // What is sent is what is checked here. Cells are separated by tabs, and two
+  // whole amounts side by side once read as one account number and were
+  // removed — on a sheet of whole amounts, every figure went.
+  check('and no amount is taken out as if it were an account number',
+    !sheet.includes('[removed]') && /IKEA JEBEL ALI & CO\s+1450\s+30442\.75/.test(sheet),
+    (sheet.split('\n').find((l) => l.includes('IKEA')) || '').trim());
 
   // The old binary .xls cannot be read here; it is told what to do instead.
   await close();
