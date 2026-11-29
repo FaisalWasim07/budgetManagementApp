@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Modal from './Modal';
 import {
   scanStatement,
@@ -551,6 +551,11 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
   // spreadsheet or a PDF viewer — is read as it would be from a CSV, since
   // the text is all a reading ever uses. Only while nothing else is open: a
   // paste once a file is in belongs to whatever box has the focus.
+  // The drop box is a label, and a label with no `for` works the first control
+  // inside it — which, with the Paste button in there, was Paste rather than
+  // the file input: tapping the box asked for the clipboard instead of opening
+  // the picker. Naming the input keeps the box opening the picker.
+  const fileInputId = useId();
   const takeRef = useRef(take);
   takeRef.current = take;
   const waiting = !file && !result && !locked && !reading && !report;
@@ -937,6 +942,7 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
         {step === 1 && !locked && (
           <>
             <label
+              htmlFor={fileInputId}
               className={`scan-drop${dragging ? ' over' : ''}`}
               onDragOver={(e) => {
                 e.preventDefault();
@@ -969,6 +975,7 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
                 )}
               </span>
               <input
+                id={fileInputId}
                 type="file"
                 accept=".pdf,.csv,application/pdf,text/csv"
                 onChange={pick}

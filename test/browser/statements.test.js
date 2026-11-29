@@ -168,6 +168,16 @@ const check = (name, ok, detail = '') => {
     });
   }, pdfB64);
   check('the drop box has a Paste button for a phone', (await page.locator('.scan-drop .scan-paste').count()) === 1);
+  // The box is a label around both the button and the file input, and a label
+  // works the first control in it unless told otherwise. Pressing the box —
+  // anywhere but on Paste — must still open the picker, not read the clipboard.
+  await page.evaluate(() => { window.__clipboardRead = 0; const real = navigator.clipboard.read; Object.defineProperty(navigator.clipboard, 'read', { configurable: true, value: (...a) => { window.__clipboardRead += 1; return real(...a); } }); });
+  const [boxChooser] = await Promise.all([
+    page.waitForEvent('filechooser', { timeout: 5000 }).catch(() => null),
+    page.click('.scan-drop b'),
+  ]);
+  check('pressing the box itself still opens the file picker', !!boxChooser);
+  check('and does not reach for the clipboard', (await page.evaluate(() => window.__clipboardRead)) === 0);
   let chooserOpened = false;
   const onChooser = () => { chooserOpened = true; };
   page.on('filechooser', onChooser);
