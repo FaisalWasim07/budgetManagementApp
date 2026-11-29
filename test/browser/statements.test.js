@@ -222,6 +222,40 @@ const check = (name, ok, detail = '') => {
     /choose the file instead/.test(await page.locator('.modal.scanner .error-text').textContent().catch(() => '')),
   );
 
+  // --- an Excel workbook --------------------------------------------------
+  // See fixtures/make-xlsx-fixture.py: dates kept as day counts, an empty
+  // column, an inexact float and a hidden sheet, as a real export has.
+  await close();
+  await page.click('button:has-text("Scan a statement")');
+  await page.waitForSelector('.modal.scanner .scan-drop', { timeout: 10000 });
+  check('the drop box says Excel is taken',
+    (await page.locator('.scan-drop').textContent()).includes('PDF, Excel or CSV'));
+  check('and the picker offers Excel files',
+    /\.xlsx/.test(await page.locator('.modal.scanner input[type="file"]').getAttribute('accept')));
+  await page.setInputFiles('.modal.scanner input[type="file"]', path.join(FIXTURES, 'statement-sheet.xlsx'));
+  await page.waitForSelector('.scan-preview', { state: 'attached', timeout: 20000 });
+  const sheet = await page.locator('.scan-preview').textContent();
+  check('an Excel statement is read in the browser', sheet.includes('CARREFOUR MALL OF EMIRATES'), sheet.slice(0, 80));
+  check('its dates come out as dates, not day counts', /03 Aug 2026\s+TAP\*DUB4471 AE/.test(sheet),
+    (sheet.split('\n').find((l) => l.includes('TAP*DUB4471')) || '').trim());
+  check('a row keeps its cells in order on one line', /04 Aug 2026\s+CARREFOUR MALL OF EMIRATES\s+412\.75\s+11989\.25/.test(sheet));
+  check('figures read as written, not as floating-point noise', sheet.includes('96.5') && !sheet.includes('96.5000'));
+  check('and a hidden sheet stays hidden', !sheet.includes('HIDDEN WORKINGS'));
+
+  // The old binary .xls cannot be read here; it is told what to do instead.
+  await close();
+  await page.click('button:has-text("Scan a statement")');
+  await page.waitForSelector('.modal.scanner .scan-drop', { timeout: 10000 });
+  await page.setInputFiles('.modal.scanner input[type="file"]', {
+    name: 'old-statement.xls',
+    mimeType: 'application/vnd.ms-excel',
+    buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0]),
+  });
+  await page.waitForSelector('.modal.scanner .error-text', { timeout: 10000 });
+  check('an old .xls asks to be saved as .xlsx or CSV',
+    /save it as \.xlsx/.test(await page.locator('.modal.scanner .error-text').textContent()),
+    await page.locator('.modal.scanner .error-text').textContent());
+
   // --- a locked one -------------------------------------------------------
   await close();
   await open('statement-locked.pdf');

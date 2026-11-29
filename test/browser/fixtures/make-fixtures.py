@@ -4,6 +4,9 @@
 #
 #   pip install reportlab pillow && python3 make-fixtures.py
 #
+# (statement-sheet.xlsx, the Excel export, is built by make-xlsx-fixture.py,
+# which needs nothing installed.)
+#
 # Four files, because a bank statement arrives in four shapes and the scanner
 # has to tell them apart:
 #

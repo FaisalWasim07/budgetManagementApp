@@ -10,6 +10,7 @@ import {
 import { chunkStatement, inBatches, linesFor, AT_ONCE } from '../utils/statementChunks';
 import { DisplayContext, Money } from '../utils/display';
 import { readPdf, PdfPasswordError, WRONG_PASSWORD } from '../utils/pdfText';
+import { readXlsx, looksLikeZip, looksLikeOldOffice } from '../utils/xlsxText';
 import { redact } from '../utils/statementRedact';
 import { toCsv, csvName } from '../utils/statementCsv';
 import { estimateScan, describeCost, spentSoFar } from '../utils/statementCost';
@@ -204,6 +205,15 @@ function RowsTable({ rows, currency }) {
 const isPdf = (file) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
 const isCsv = (file) =>
   /^text\/(csv|plain|tab-separated-values)$/.test(file.type) || /\.(csv|tsv|txt)$/i.test(file.name);
+// Excel, by name or by type. The old .xls is let through too, so that it can
+// be told what to do instead rather than refused without a word.
+const SHEET_TYPES = [
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel.sheet.macroenabled.12',
+  'application/vnd.ms-excel',
+];
+const isSheet = (file) => SHEET_TYPES.includes((file.type || '').toLowerCase()) || /\.(xlsx|xlsm|xls)$/i.test(file.name);
+const ACCEPT = ['.pdf', '.csv', '.xlsx', '.xlsm', '.xls', 'application/pdf', 'text/csv', ...SHEET_TYPES].join(',');
 // Whether a paste is meant for a box being typed in rather than for the scan.
 const isTyping = (el) =>
   el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
@@ -507,6 +517,23 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
     try {
       if (isPdf(chosen)) {
         setResult(await readPdf(raw, tryPassword || undefined));
+      } else if (looksLikeOldOffice(raw)) {
+        // Told apart by its bytes, not its name: Windows calls a CSV an
+        // "Excel" file, and a renamed file is still what it is inside.
+        throw new Error(
+          'This Excel file is either the old .xls kind or has a password. In Excel, save it as .xlsx without a password, or as CSV, and choose that.',
+        );
+      } else if (looksLikeZip(raw)) {
+        // A workbook. Its rows come out as text, a tab between cells, which
+        // is all a reading uses — the same as a CSV from here on.
+        const text = (await readXlsx(raw)).trim();
+        setResult({
+          text,
+          pageCount: null,
+          pages: [],
+          hasText: text.length > 0,
+          imageCount: 0,
+        });
       } else {
         // CSV and anything else with a text body needs none of the above.
         const text = new TextDecoder().decode(raw).trim();
@@ -567,8 +594,8 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
       const pasted = [...(data.files || [])][0];
       if (pasted) {
         e.preventDefault();
-        if (isPdf(pasted) || isCsv(pasted)) takeRef.current(pasted);
-        else setError('Paste a PDF or a CSV. A picture of a statement cannot be read here.');
+        if (isPdf(pasted) || isCsv(pasted) || isSheet(pasted)) takeRef.current(pasted);
+        else setError('Paste a PDF, an Excel file or a CSV. A picture of a statement cannot be read here.');
         return;
       }
       const text = data.getData('text/plain')?.trim();
@@ -604,11 +631,16 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
           const blob = await pdf.item.getType(pdf.type);
           return take(new File([blob], 'Pasted statement.pdf', { type: 'application/pdf' }));
         }
+        const sheet = find((t) => SHEET_TYPES.includes(t.toLowerCase()));
+        if (sheet) {
+          const blob = await sheet.item.getType(sheet.type);
+          return take(new File([blob], 'Pasted statement.xlsx', { type: sheet.type }));
+        }
         const words = find((t) => /^text\/(csv|tab-separated-values|plain)$/.test(t));
         const text = words ? (await (await words.item.getType(words.type)).text()).trim() : '';
         if (text) return take(new File([text], 'Pasted text.csv', { type: 'text/csv' }));
         if (find((t) => t.startsWith('image/'))) {
-          return setError('Paste a PDF or a CSV. A picture of a statement cannot be read here.');
+          return setError('Paste a PDF, an Excel file or a CSV. A picture of a statement cannot be read here.');
         }
       } else {
         const text = (await navigator.clipboard.readText()).trim();
@@ -957,7 +989,7 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
               }}
             >
               <b>Drop a statement here</b>
-              <span>PDF or CSV · a locked PDF is fine</span>
+              <span>PDF, Excel or CSV · a locked PDF is fine</span>
               <span className="scan-drop-paste">or copy it and paste here with {PASTE_KEY}</span>
               <span className="scan-drop-actions">
                 <span className="scan-drop-button">{busy ? 'Opening…' : 'Choose a file'}</span>
@@ -977,7 +1009,7 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
               <input
                 id={fileInputId}
                 type="file"
-                accept=".pdf,.csv,application/pdf,text/csv"
+                accept={ACCEPT}
                 onChange={pick}
                 disabled={busy}
               />
