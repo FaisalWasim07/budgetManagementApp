@@ -3033,6 +3033,22 @@ th.num {
     display: none;
   }
 }
+.scan-drop .scan-drop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.scan-drop .scan-drop-actions .scan-drop-button {
+  margin-top: 0;
+}
+.scan-drop button.scan-paste {
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 550;
+  cursor: pointer;
+}
 .scan-drop .scan-drop-button {
   margin-top: 8px;
   padding: 8px 15px;

@@ -140,7 +140,7 @@ const check = (name, ok, detail = '') => {
   await page.click('button:has-text("Scan a statement")');
   await page.waitForSelector('.modal.scanner .scan-drop', { timeout: 10000 });
   await paste({ text: '03 Aug 2026\tPASTED GROCER 7781\t-41.50\n04 Aug 2026\tPASTED CAFE\t-12.00' });
-  await page.waitForSelector('.scan-preview', { timeout: 20000 });
+  await page.waitForSelector('.scan-preview', { state: 'attached', timeout: 20000 });
   check(
     'and rows pasted as text are taken as the statement',
     (await page.locator('.scan-preview').textContent()).includes('PASTED GROCER 7781'),
@@ -156,6 +156,61 @@ const check = (name, ok, detail = '') => {
     /Paste a PDF or a CSV/.test(await page.locator('.modal.scanner .error-text').textContent().catch(() => '')),
   );
   check('and the drop box is still there to try again', (await page.locator('.scan-drop').count()) === 1);
+
+  // A phone has no Ctrl+V, so the box has a Paste button that reads the
+  // clipboard itself. The clipboard is stood in for, since a test cannot put a
+  // PDF on a real one.
+  await page.evaluate((b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    Object.defineProperty(navigator.clipboard, 'read', {
+      configurable: true,
+      value: async () => [new ClipboardItem({ 'application/pdf': new Blob([bytes], { type: 'application/pdf' }) })],
+    });
+  }, pdfB64);
+  check('the drop box has a Paste button for a phone', (await page.locator('.scan-drop .scan-paste').count()) === 1);
+  let chooserOpened = false;
+  const onChooser = () => { chooserOpened = true; };
+  page.on('filechooser', onChooser);
+  await page.click('.scan-drop .scan-paste');
+  await page.waitForSelector('.scan-hidden', { timeout: 20000 });
+  page.off('filechooser', onChooser);
+  check('pressing Paste does not also open the file picker', !chooserOpened);
+  check(
+    'and a PDF on the clipboard is read from it',
+    (await page.locator('.scan-preview').textContent()).includes('CARREFOUR MALL OF EMIRATES'),
+  );
+
+  await close();
+  await page.click('button:has-text("Scan a statement")');
+  await page.waitForSelector('.modal.scanner .scan-drop', { timeout: 10000 });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'read', {
+      configurable: true,
+      value: async () => [new ClipboardItem({ 'text/plain': new Blob(['05 Aug 2026  PHONE COPIED ROW  -9.00'], { type: 'text/plain' }) })],
+    });
+  });
+  await page.click('.scan-drop .scan-paste');
+  await page.waitForSelector('.scan-preview', { state: 'attached', timeout: 20000 });
+  check(
+    'and rows copied on a phone are read as text',
+    (await page.locator('.scan-preview').textContent()).includes('PHONE COPIED ROW'),
+  );
+
+  await close();
+  await page.click('button:has-text("Scan a statement")');
+  await page.waitForSelector('.modal.scanner .scan-drop', { timeout: 10000 });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'read', {
+      configurable: true,
+      value: async () => { throw new DOMException('denied', 'NotAllowedError'); },
+    });
+  });
+  await page.click('.scan-drop .scan-paste');
+  await page.waitForTimeout(200);
+  check(
+    'and a refused clipboard says how to carry on',
+    /choose the file instead/.test(await page.locator('.modal.scanner .error-text').textContent().catch(() => '')),
+  );
 
   // --- a locked one -------------------------------------------------------
   await close();

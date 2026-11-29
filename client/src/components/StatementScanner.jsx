@@ -575,6 +575,53 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
     return () => document.removeEventListener('paste', onPaste);
   }, [waiting, busy]);
 
+  // The same, from a button, for a phone: there is no Ctrl+V to press, and
+  // nowhere to long-press until there is a box. The browser asks first (a
+  // "Paste" bubble on an iPhone, a prompt elsewhere). Phones mostly hold text
+  // and pictures rather than files, so a PDF is taken if the clipboard has
+  // one and otherwise copied rows are read as text.
+  async function pasteFromClipboard(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    setError(null);
+    try {
+      if (navigator.clipboard.read) {
+        const items = await navigator.clipboard.read();
+        const find = (test) => {
+          for (const item of items) {
+            const type = item.types.find(test);
+            if (type) return { item, type };
+          }
+          return null;
+        };
+        const pdf = find((t) => t === 'application/pdf');
+        if (pdf) {
+          const blob = await pdf.item.getType(pdf.type);
+          return take(new File([blob], 'Pasted statement.pdf', { type: 'application/pdf' }));
+        }
+        const words = find((t) => /^text\/(csv|tab-separated-values|plain)$/.test(t));
+        const text = words ? (await (await words.item.getType(words.type)).text()).trim() : '';
+        if (text) return take(new File([text], 'Pasted text.csv', { type: 'text/csv' }));
+        if (find((t) => t.startsWith('image/'))) {
+          return setError('Paste a PDF or a CSV. A picture of a statement cannot be read here.');
+        }
+      } else {
+        const text = (await navigator.clipboard.readText()).trim();
+        if (text) return take(new File([text], 'Pasted text.csv', { type: 'text/csv' }));
+      }
+      setError('There is nothing on the clipboard to read. Copy the statement first, or choose the file.');
+    } catch (err) {
+      setError(
+        err?.name === 'NotAllowedError'
+          ? 'Pasting was not allowed. Allow it when asked, or choose the file instead.'
+          : 'The clipboard could not be read. Choose the file instead.',
+      );
+    }
+    return undefined;
+  }
+  const canPaste =
+    typeof navigator !== 'undefined' && !!(navigator.clipboard?.read || navigator.clipboard?.readText);
+
   function unlock(e) {
     e.preventDefault();
     if (file && bytes) read(file, bytes, password);
@@ -906,7 +953,21 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
               <b>Drop a statement here</b>
               <span>PDF or CSV · a locked PDF is fine</span>
               <span className="scan-drop-paste">or copy it and paste here with {PASTE_KEY}</span>
-              <span className="scan-drop-button">{busy ? 'Opening…' : 'Choose a file'}</span>
+              <span className="scan-drop-actions">
+                <span className="scan-drop-button">{busy ? 'Opening…' : 'Choose a file'}</span>
+                {/* A button inside the label is its own control: pressing it
+                    does not also open the file picker. */}
+                {canPaste && (
+                  <button
+                    type="button"
+                    className="scan-drop-button scan-paste"
+                    onClick={pasteFromClipboard}
+                    disabled={busy}
+                  >
+                    Paste
+                  </button>
+                )}
+              </span>
               <input
                 type="file"
                 accept=".pdf,.csv,application/pdf,text/csv"
