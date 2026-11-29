@@ -153,7 +153,7 @@ const check = (name, ok, detail = '') => {
   await page.waitForTimeout(200);
   check(
     'a pasted picture is turned away with a reason',
-    /Paste a PDF or a CSV/.test(await page.locator('.modal.scanner .error-text').textContent().catch(() => '')),
+    /Paste a PDF, an Excel file or a CSV/.test(await page.locator('.modal.scanner .error-text').textContent().catch(() => '')),
   );
   check('and the drop box is still there to try again', (await page.locator('.scan-drop').count()) === 1);
 
