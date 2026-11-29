@@ -202,6 +202,15 @@ function RowsTable({ rows, currency }) {
 }
 
 const isPdf = (file) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+const isCsv = (file) =>
+  /^text\/(csv|plain|tab-separated-values)$/.test(file.type) || /\.(csv|tsv|txt)$/i.test(file.name);
+// Whether a paste is meant for a box being typed in rather than for the scan.
+const isTyping = (el) =>
+  el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+const PASTE_KEY =
+  typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+    ? '⌘V'
+    : 'Ctrl+V';
 
 // The size of the thing being asked about, so the locked card names a document
 // rather than describing one.
@@ -536,6 +545,36 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
 
   const pick = (e) => take(e.target.files?.[0]);
 
+  // A third way in: pasting. Copy the statement in Finder or Explorer, or the
+  // attachment in a mail app, and paste anywhere in the dialog while it is
+  // waiting for a file. Text pasted on its own — rows copied out of a
+  // spreadsheet or a PDF viewer — is read as it would be from a CSV, since
+  // the text is all a reading ever uses. Only while nothing else is open: a
+  // paste once a file is in belongs to whatever box has the focus.
+  const takeRef = useRef(take);
+  takeRef.current = take;
+  const waiting = !file && !result && !locked && !reading && !report;
+  useEffect(() => {
+    if (!waiting || busy) return undefined;
+    const onPaste = (e) => {
+      const data = e.clipboardData;
+      if (!data) return;
+      const pasted = [...(data.files || [])][0];
+      if (pasted) {
+        e.preventDefault();
+        if (isPdf(pasted) || isCsv(pasted)) takeRef.current(pasted);
+        else setError('Paste a PDF or a CSV. A picture of a statement cannot be read here.');
+        return;
+      }
+      const text = data.getData('text/plain')?.trim();
+      if (!text || isTyping(e.target)) return;
+      e.preventDefault();
+      takeRef.current(new File([text], 'Pasted text.csv', { type: 'text/csv' }));
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, [waiting, busy]);
+
   function unlock(e) {
     e.preventDefault();
     if (file && bytes) read(file, bytes, password);
@@ -866,6 +905,7 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
             >
               <b>Drop a statement here</b>
               <span>PDF or CSV · a locked PDF is fine</span>
+              <span className="scan-drop-paste">or copy it and paste here with {PASTE_KEY}</span>
               <span className="scan-drop-button">{busy ? 'Opening…' : 'Choose a file'}</span>
               <input
                 type="file"

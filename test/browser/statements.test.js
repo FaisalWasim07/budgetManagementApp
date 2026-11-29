@@ -106,6 +106,57 @@ const check = (name, ok, detail = '') => {
   );
   check('and nothing is shown as a picture', (await page.locator('.scan-page').count()) === 0);
 
+  // --- pasted rather than chosen ------------------------------------------
+  // A paste is dispatched rather than typed: the system clipboard is not
+  // something a headless browser can be handed a file through.
+  const paste = (payload) =>
+    page.evaluate(({ b64, name, type, text }) => {
+      const dt = new DataTransfer();
+      if (b64) {
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        dt.items.add(new File([bytes], name, { type }));
+      }
+      if (text) dt.setData('text/plain', text);
+      document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, payload);
+  const pdfB64 = require('fs').readFileSync(path.join(FIXTURES, 'statement-plain.pdf')).toString('base64');
+
+  await close();
+  await page.click('button:has-text("Scan a statement")');
+  await page.waitForSelector('.modal.scanner .scan-drop', { timeout: 10000 });
+  check(
+    'the drop box says a statement can be pasted',
+    /paste here with (⌘V|Ctrl\+V)/.test(await page.locator('.scan-drop-paste').textContent()),
+    await page.locator('.scan-drop-paste').textContent(),
+  );
+  await paste({ b64: pdfB64, name: 'statement-plain.pdf', type: 'application/pdf' });
+  await page.waitForSelector('.scan-hidden', { timeout: 20000 });
+  check(
+    'a pasted PDF is read just as a chosen one is',
+    (await page.locator('.scan-preview').textContent()).includes('CARREFOUR MALL OF EMIRATES'),
+  );
+
+  await close();
+  await page.click('button:has-text("Scan a statement")');
+  await page.waitForSelector('.modal.scanner .scan-drop', { timeout: 10000 });
+  await paste({ text: '03 Aug 2026\tPASTED GROCER 7781\t-41.50\n04 Aug 2026\tPASTED CAFE\t-12.00' });
+  await page.waitForSelector('.scan-preview', { timeout: 20000 });
+  check(
+    'and rows pasted as text are taken as the statement',
+    (await page.locator('.scan-preview').textContent()).includes('PASTED GROCER 7781'),
+  );
+
+  await close();
+  await page.click('button:has-text("Scan a statement")');
+  await page.waitForSelector('.modal.scanner .scan-drop', { timeout: 10000 });
+  await paste({ b64: 'iVBORw0KGgo=', name: 'screenshot.png', type: 'image/png' });
+  await page.waitForTimeout(200);
+  check(
+    'a pasted picture is turned away with a reason',
+    /Paste a PDF or a CSV/.test(await page.locator('.modal.scanner .error-text').textContent().catch(() => '')),
+  );
+  check('and the drop box is still there to try again', (await page.locator('.scan-drop').count()) === 1);
+
   // --- a locked one -------------------------------------------------------
   await close();
   await open('statement-locked.pdf');

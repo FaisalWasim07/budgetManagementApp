@@ -3024,6 +3024,15 @@ th.num {
   font-size: 0.8rem;
   color: var(--ink-3);
 }
+.scan-drop .scan-drop-paste {
+  font-size: 0.76rem;
+}
+/* Nothing to paste with on a touch screen, so the hint would only puzzle. */
+@media (hover: none) {
+  .scan-drop .scan-drop-paste {
+    display: none;
+  }
+}
 .scan-drop .scan-drop-button {
   margin-top: 8px;
   padding: 8px 15px;
