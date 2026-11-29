@@ -995,8 +995,14 @@ const check = (name, ok, detail = '') => {
   );
   check(
     'the sorted column says which way it is sorted, for a screen reader too',
-    (await page.locator('.scan-rows th[aria-sort="descending"]').count()) === 1,
+    (await page.locator('.scan-rows th[aria-sort="ascending"]').count()) === 1,
   );
+  check('and in words above the table',
+    (await page.locator('.scan-sorted-by').textContent()).includes('Sorted by amount, low to high'),
+    await page.locator('.scan-sorted-by').textContent());
+  // A heading has to look pressable before it is pressed.
+  check('every heading shows it can be sorted',
+    (await page.locator('.scan-rows th .scan-sort-mark').count()) === 4);
   // Filters and a search, because a hundred and fifteen lines is not a list
   // you read — it is one you look things up in.
   await page.click('#lines .scan-chip:has-text("In")');
@@ -1234,6 +1240,12 @@ const check = (name, ok, detail = '') => {
   check('opening a small category shows every line behind it', few === 3, String(few));
   const fewAmounts = (await utilities.locator('.scan-cat-line > .num').allTextContents()).length;
   check('each with its own amount', fewAmounts === few, String(fewAmounts));
+  // The merchant and what it is share a line, so each line is one row tall.
+  const lineShape = await utilities.locator('.scan-cat-line-what').first().evaluate((el) => {
+    const [b, small] = el.children;
+    return { same: Math.abs(b.getBoundingClientRect().top - small.getBoundingClientRect().top) < 6 };
+  });
+  check('a line shows the merchant and what it is side by side', lineShape.same);
 
   // Thirty-two lines opened in place is a scroll with the way out at the far
   // end of it, which is worse than the wall this replaced. The panel shows the
@@ -1267,6 +1279,19 @@ const check = (name, ok, detail = '') => {
     (await page.locator('.scan-showing').textContent()).includes(`showing 32 of ${manyRows.length + 1}`),
     await page.locator('.scan-showing').textContent(),
   );
+  // The category listed its lines largest first; the table carries on in that
+  // order rather than dropping back to the printed one.
+  const seeAllAmounts = await page.evaluate(() =>
+    [...document.querySelectorAll('.scan-rows tbody td.num')].map((td) =>
+      Number(td.textContent.replace(/[^\d.]/g, ''))));
+  check('and in the order the category showed them: largest first',
+    seeAllAmounts.length > 1 && seeAllAmounts.every((n, i) => i === 0 || seeAllAmounts[i - 1] >= n),
+    seeAllAmounts.slice(0, 5).join(', '));
+  check('saying it is sorted high to low',
+    (await page.locator('.scan-sorted-by').textContent()).includes('Sorted by amount, high to low'),
+    await page.locator('.scan-sorted-by').textContent());
+  check('with the amount heading marked as the sorted one',
+    (await page.locator('.scan-rows th.num[aria-sort="descending"]').count()) === 1);
 
   // Door three: a finding names a merchant, which until now was a fact you
   // could not follow.

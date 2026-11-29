@@ -50,11 +50,27 @@ const SORTS = {
   date: (a, b) => String(a.date).localeCompare(String(b.date)),
   merchant: (a, b) => String(a.merchant).localeCompare(String(b.merchant)),
   category: (a, b) => String(a.category).localeCompare(String(b.category)),
-  // Signed, so money coming in sorts below money going out rather than
-  // interleaving with it by size alone.
+  // Signed so that spending counts up and money coming in counts down: high to
+  // low is the largest spending first, with money in after it rather than
+  // interleaved with it by size alone.
   amount: (a, b) =>
-    (a.direction === 'in' ? a.amount : -a.amount) - (b.direction === 'in' ? b.amount : -b.amount),
+    (a.direction === 'in' ? -a.amount : a.amount) - (b.direction === 'in' ? -b.amount : b.amount),
 };
+
+// Which way a column sorts on its first press. Amounts open high to low,
+// because the largest line is the one being looked for; words and dates open
+// in their natural order.
+const FIRST_DIR = { date: 1, merchant: 1, category: 1, amount: -1 };
+
+// How a sort is said in words, so the table says how it is ordered rather than
+// leaving it to an arrow.
+const SORT_WORDS = {
+  date: ['oldest first', 'newest first'],
+  merchant: ['A to Z', 'Z to A'],
+  category: ['A to Z', 'Z to A'],
+  amount: ['low to high', 'high to low'],
+};
+const sortWords = (sort) => SORT_WORDS[sort.by][sort.dir === 1 ? 0 : 1];
 
 const COLUMNS = [
   ['date', 'Date'],
@@ -226,7 +242,9 @@ export default function StatementReport({
       setOnly(name);
       setQuery('');
       setFilter('all');
-      setSort(null);
+      // In the order the category showed them: largest first. Arriving at the
+      // same lines in printed order read as the table having lost the sort.
+      setSort({ by: 'amount', dir: -1 });
       goTo('lines');
     },
     [goTo],
@@ -274,7 +292,7 @@ export default function StatementReport({
   }, [rows, filter, query, sort, only]);
 
   const clickHeader = (by) =>
-    setSort((held) => (held?.by === by ? { by, dir: held.dir * -1 } : { by, dir: 1 }));
+    setSort((held) => (held?.by === by ? { by, dir: held.dir * -1 } : { by, dir: FIRST_DIR[by] }));
 
   // The two things a list of categories does not tell you by itself: the one
   // line that moved the month, and the habit that turns up most often.
@@ -994,10 +1012,16 @@ export default function StatementReport({
                   ? `showing all ${rows.length}`
                   : `showing ${shown.length} of ${rows.length}`}
               </span>
-              {sort && (
-                <button className="link" onClick={() => setSort(null)}>
-                  Back to the order it was printed in
-                </button>
+              {sort ? (
+                <span className="scan-sorted-by">
+                  Sorted by {COLUMNS.find(([by]) => by === sort.by)[1].toLowerCase()}, {sortWords(sort)}
+                  {' · '}
+                  <button className="link" onClick={() => setSort(null)}>
+                    Back to the order it was printed in
+                  </button>
+                </span>
+              ) : (
+                <span className="muted scan-sorted-by">In the order it was printed · tap a heading to sort</span>
               )}
             </div>
 
@@ -1015,11 +1039,19 @@ export default function StatementReport({
                           sort?.by === by ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'
                         }
                       >
-                        <button className="scan-sort" onClick={() => clickHeader(by)}>
+                        <button
+                          className="scan-sort"
+                          onClick={() => clickHeader(by)}
+                          title={`Sort by ${label.toLowerCase()}`}
+                        >
                           {label}
-                          <span aria-hidden="true">
-                            {sort?.by === by ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
-                          </span>
+                          {/* Every heading shows it can be sorted, not only the
+                            one that is: a plain heading gave no hint it would
+                            do anything when pressed. */}
+                          <svg className="scan-sort-mark" width="10" height="12" viewBox="0 0 10 12" aria-hidden="true">
+                            <path d="M5 1 8.5 4.5h-7z" className={sort?.by === by && sort.dir === 1 ? 'on' : ''} />
+                            <path d="M5 11 1.5 7.5h7z" className={sort?.by === by && sort.dir === -1 ? 'on' : ''} />
+                          </svg>
                         </button>
                       </th>
                     ))}
