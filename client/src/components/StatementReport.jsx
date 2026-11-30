@@ -179,15 +179,19 @@ export default function StatementReport({
   // so the figure on the button is the whole of what pressing it spends.
   missingCost,
   source,
+  // Where to open, when the report is reached from a page that already showed
+  // part of it: a section, and how its table should arrive — sorted, searched,
+  // or narrowed to one category. Read once, on opening.
+  start,
 }) {
-  const [active, setActive] = useState('bill');
-  const [sort, setSort] = useState(null);
-  const [filter, setFilter] = useState('all');
-  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(start?.at ?? 'bill');
+  const [sort, setSort] = useState(start?.sort ?? null);
+  const [filter, setFilter] = useState(start?.filter ?? 'all');
+  const [query, setQuery] = useState(start?.query ?? '');
   // A category the table has been narrowed to, set by following one from
   // question two rather than by anything in question four. Held apart from the
   // chips above so it reads as what it is: a door somebody came through.
-  const [only, setOnly] = useState(null);
+  const [only, setOnly] = useState(start?.only ?? null);
   const paneRef = useRef(null);
   const marks = useRef({});
 
@@ -228,6 +232,18 @@ export default function StatementReport({
 
   const goTo = useCallback((id) => {
     marks.current[id]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+
+  // Opened at a section rather than at the top: straight there, without the
+  // smooth scroll, which would play the whole report past on the way down.
+  useEffect(() => {
+    if (!start?.at || start.at === 'bill') return undefined;
+    const frame = requestAnimationFrame(() =>
+      marks.current[start.at]?.scrollIntoView({ block: 'start' }),
+    );
+    return () => cancelAnimationFrame(frame);
+    // Only on opening; `start` is where it began, not where it is now.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Every count on this page names something, and until now naming was all it

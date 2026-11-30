@@ -1942,6 +1942,53 @@ const check = (name, ok, detail = '') => {
     (await page.locator('.stmt-recurring').textContent()).includes('Netflix'),
     await page.locator('.stmt-recurring .stmt-mover .n').first().textContent());
 
+  // --- the page answers first ----------------------------------------------
+  // One sentence with what was spent, against the statement before, above
+  // everything else; the statements as months under it; and every part of the
+  // page is about the month that is picked.
+  const answer = async () => (await page.locator('.stmt-answer').textContent()).replace(/\s+/g, ' ');
+  const augustAnswer = await answer();
+  check('the page opens with a sentence about the newest statement',
+    augustAnswer.startsWith('You spent') && augustAnswer.includes('in August'), augustAnswer);
+  check('and says how it compares with the one before',
+    augustAnswer.includes('more than July'), augustAnswer);
+  const answerTop = (await page.locator('.stmt-answer').boundingBox())?.y ?? 0;
+  const stripTop = (await page.locator('.stmt-list').boundingBox())?.y ?? 0;
+  check('the sentence sits above the months', answerTop > 0 && answerTop < stripTop,
+    `sentence ${Math.round(answerTop)}, months ${Math.round(stripTop)}`);
+  check('the newest month is the one picked',
+    (await page.locator('.stmt-list li.on .n').textContent()).includes('August 2026'));
+  check('each statement is a bar in the trend',
+    (await page.locator('.stmt-barcol').count()) === 2);
+  check('every category says how it moved against the month before',
+    (await page.locator('.stmt-cats li .d').allTextContents()).every((t) => /▲|▼|same|%/.test(t)),
+    (await page.locator('.stmt-cats li .d').allTextContents()).join(' | '));
+  check('the lines show on the page, newest first',
+    (await page.locator('.stmt-line').count()) === 3);
+
+  await page.locator('.stmt-month:has-text("July 2026")').click();
+  await page.waitForFunction(() => document.querySelector('.stmt-answer')?.textContent.includes('in July'), null, { timeout: 10000 });
+  const julyAnswer = await answer();
+  check('picking another month makes the page about that one', julyAnswer.includes('in July'), julyAnswer);
+  check('and the earliest has nothing before it to be compared with',
+    !julyAnswer.includes('than'), julyAnswer);
+  check('the picked month is marked',
+    (await page.locator('.stmt-list li.on .n').textContent()).includes('July 2026'));
+  check('the trend marks it too',
+    (await page.locator('.stmt-barcol.on').count()) === 1);
+
+  // A category is the way to its lines, in the full table.
+  await page.locator('.stmt-cats li button:has-text("Groceries")').click();
+  await page.waitForSelector('.scan-report .scan-chip-only', { timeout: 15000 });
+  check('a category opens the full table narrowed to it',
+    (await page.locator('.scan-chip-only').textContent()).includes('Groceries'),
+    await page.locator('.scan-chip-only').textContent());
+  check('sorted largest first',
+    (await page.locator('.scan-sorted-by').textContent()).includes('high to low'),
+    await page.locator('.scan-sorted-by').textContent());
+  await page.click('.scan-doc-head button[aria-label="Close"]');
+  await page.waitForTimeout(400);
+
   // Nothing here reached the ledger. That separation is the whole premise of
   // keeping statements in their own tables, so it is asserted rather than
   // assumed.

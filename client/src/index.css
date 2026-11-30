@@ -5831,44 +5831,393 @@ hr.rule {
    rather than a look of its own: it is a different subject, not a different
    application, and giving it its own visual language would say otherwise. */
 
-/* What is kept beside what changed. The list is the narrower half — it is
-   read to pick from, while the comparison is read to be understood. */
-.stmt-cols {
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr);
+/* The page answers first and shows its working after: a sentence, the months,
+   the bill and the trend, the things worth knowing, where it went beside the
+   lines, then what changed and what keeps coming back. */
+.stmt-page {
+  display: flex;
+  flex-direction: column;
   gap: 16px;
-  align-items: start;
-  margin-top: 14px;
+  min-width: 0;
+}
+.stmt-page > * {
+  min-width: 0;
 }
 
+/* The answer. Large, because it is the reason for opening the page; figures
+   bold in ink, the change coloured by what it means. */
+.stmt-answer {
+  margin: 4px 0 0;
+  font-size: 1.95rem;
+  font-weight: 600;
+  line-height: 1.22;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  max-width: 34ch;
+}
+.stmt-answer b {
+  font-weight: 650;
+  color: var(--brand-deep);
+  white-space: nowrap;
+}
+.stmt-answer .up {
+  color: var(--neg);
+  white-space: nowrap;
+}
+.stmt-answer .down {
+  color: var(--pos);
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .stmt-answer {
+    font-size: 1.5rem;
+  }
+}
+
+/* The months. Newest on the left; the one being read is marked. On a phone
+   the strip scrolls sideways rather than wrapping into a grid. */
+.stmt-list {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
 .stmt-list ul,
-.stmt-movers {
+.stmt-movers,
+.stmt-cats,
+.stmt-moves,
+.stmt-merchants ul {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.stmt-list li {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 0;
-  border-top: 1px solid var(--line);
+.stmt-list ul {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-/* The row itself is the door into the statement, so the period, the account
-   and the total are all one target rather than a link somewhere inside a row
-   of text. A button rather than a div with a handler: it is reachable by
-   keyboard and announces itself, which a div never does however it is
-   styled. */
-.stmt-open {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 10px;
+.stmt-list ul::-webkit-scrollbar {
+  display: none;
+}
+.stmt-list li {
+  flex: 1 0 150px;
+  max-width: 240px;
+  display: flex;
+}
+.stmt-month {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   width: 100%;
   min-width: 0;
-  padding: 3px 6px 3px 0;
-  margin: -3px 0;
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.stmt-month:hover {
+  border-color: color-mix(in srgb, var(--brand) 40%, var(--line));
+}
+.stmt-month .n {
+  font-size: 0.95rem;
+  font-weight: 620;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.stmt-month small {
+  font-size: 0.78rem;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.stmt-list li.on .stmt-month {
+  border-color: color-mix(in srgb, var(--brand) 60%, var(--line));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 15%, transparent);
+}
+.stmt-month.stmt-add {
+  flex: 0 0 auto;
+  width: auto;
+  justify-content: center;
+  align-items: center;
+  border-style: dashed;
+  box-shadow: none;
+  background: transparent;
+  color: var(--brand-deep);
+  font-weight: 620;
+  padding-inline: 18px;
+}
+@media (max-width: 760px) {
+  .stmt-list li {
+    flex: 0 0 132px;
+  }
+}
+
+/* Two cards side by side, stacking on a narrow screen. */
+.stmt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.stmt-row-top {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: stretch;
+}
+@media (max-width: 960px) {
+  .stmt-row,
+  .stmt-row-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.stmt-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.stmt-card-head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.stmt-card-head small {
+  font-size: 0.8rem;
+  color: var(--ink-3);
+}
+.stmt-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* The bill. */
+.stmt-bill {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.stmt-big {
+  font-size: 2.5rem;
+  font-weight: 620;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.stmt-bill-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 0.86rem;
+}
+.stmt-credits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 6px;
+  font-size: 0.84rem;
+  color: var(--ink-2);
+}
+.stmt-credits b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.stmt-credits b.in {
+  color: var(--pos);
+}
+.stmt-credits small {
+  color: var(--ink-3);
+}
+.stmt-bill-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: auto;
+  padding-top: 10px;
+  font-size: 0.86rem;
+}
+.stmt-bill-actions .stmt-forget {
+  margin-left: auto;
+  color: var(--ink-3);
+}
+.stmt-bill-actions .stmt-forget:hover {
+  color: var(--neg);
+}
+
+.stmt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  font-weight: 620;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+}
+.stmt-chip.ok {
+  color: var(--pos);
+  background: color-mix(in srgb, var(--pos) 12%, var(--surface));
+}
+.stmt-chip.bad {
+  color: var(--neg);
+  background: color-mix(in srgb, var(--neg) 11%, var(--surface));
+}
+.stmt-chip.warn {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 13%, var(--surface));
+}
+.stmt-chip.info {
+  color: var(--moved);
+  background: color-mix(in srgb, var(--moved) 11%, var(--surface));
+}
+.stmt-chip.plain {
+  color: var(--ink-2);
+  background: var(--surface-2);
+}
+
+/* Spent per statement. Each bar is a button to that statement. */
+.stmt-trend {
+  display: flex;
+  flex-direction: column;
+}
+.stmt-bars {
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  min-height: 130px;
+}
+.stmt-barcol {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.stmt-barcol i {
+  display: block;
+  width: 100%;
+  max-width: 46px;
+  border-radius: 9px 9px 4px 4px;
+  background: color-mix(in srgb, var(--brand) 30%, var(--surface-2));
+  transition: background 0.15s ease;
+}
+.stmt-barcol:hover i {
+  background: color-mix(in srgb, var(--brand) 55%, var(--surface-2));
+}
+.stmt-barcol.on i {
+  background: var(--brand);
+}
+.stmt-barcol .v {
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.stmt-barcol .m {
+  font-size: 0.76rem;
+}
+.stmt-barcol.on .v,
+.stmt-barcol.on .m {
+  color: var(--ink);
+  font-weight: 620;
+}
+
+/* The few things worth knowing. */
+.stmt-insights {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 760px) {
+  .stmt-insights {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-right: -12px;
+    padding-right: 12px;
+  }
+  .stmt-insights::-webkit-scrollbar {
+    display: none;
+  }
+  .stmt-insight {
+    flex: 0 0 236px;
+  }
+}
+.stmt-insight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 13px 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+}
+.stmt-insight:hover {
+  border-color: color-mix(in srgb, var(--brand) 40%, var(--line));
+}
+.stmt-insight b {
+  font-size: 1.25rem;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.stmt-insight > span:last-child {
+  font-size: 0.84rem;
+  color: var(--ink-2);
+}
+
+/* Where it went: a bar of the whole, then one line per category. */
+.stmt-stack {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.stmt-stack i {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+}
+.stmt-cats li + li {
+  border-top: 1px solid var(--line-soft, var(--line));
+}
+.stmt-cats button {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) minmax(40px, 110px) auto 76px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 4px;
   border: 0;
   border-radius: 10px;
   background: none;
@@ -5877,100 +6226,269 @@ hr.rule {
   text-align: left;
   cursor: pointer;
 }
-.stmt-open:hover {
-  background: color-mix(in srgb, var(--ink-3) 8%, transparent);
+.stmt-cats button:hover {
+  background: color-mix(in srgb, var(--ink-3) 7%, transparent);
 }
-.stmt-open:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 1px;
+.stmt-cats .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
 }
-.stmt-open[disabled] {
-  cursor: default;
-  opacity: 0.6;
-}
-.stmt-list li:first-child {
-  border-top: 0;
-}
-/* The two being compared, marked in the list so the selects above the
-   comparison are not the only thing saying which two they are. */
-.stmt-list li.on .n {
-  font-weight: 620;
-}
-.stmt-list li.on::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  width: 3px;
-  height: 22px;
-  border-radius: var(--r-pill);
-  background: var(--brand);
-}
-.stmt-list li {
-  position: relative;
-  padding-left: 11px;
-}
-.stmt-list .n,
-.stmt-mover .n {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-  font-size: 0.88rem;
-}
-.stmt-list .n small,
-.stmt-mover .n small {
-  font-size: 0.72rem;
-  color: var(--ink-3);
+.stmt-cats .n {
+  font-size: 0.9rem;
+  font-weight: 560;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.stmt-list .a,
-.stmt-mover .a {
-  font-variant-numeric: tabular-nums;
+.stmt-cats .n small {
+  margin-left: 7px;
+  font-size: 0.78rem;
+  font-weight: 450;
+  color: var(--ink-3);
+}
+.stmt-cats .unplaced .n {
+  color: var(--ink-2);
+  font-style: italic;
+}
+.stmt-cats .bar {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.stmt-cats .bar i {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+}
+.stmt-cats .a {
   font-weight: 600;
-  font-size: 0.88rem;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.stmt-cats .d {
+  text-align: right;
+  font-size: 0.8rem;
+  color: var(--ink-3);
+}
+.stmt-cats .d .stmt-change {
+  font-size: 0.8rem;
+}
+@media (max-width: 760px) {
+  .stmt-cats button {
+    grid-template-columns: 10px minmax(0, 1fr) auto 70px;
+    gap: 10px;
+  }
+  .stmt-cats .bar {
+    display: none;
+  }
 }
 
-/* Picking the two. A row rather than a form: there are two fields and no
-   submit, because changing either one is the whole action. */
+/* The lines, by day. */
+.stmt-line-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.stmt-line-search {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.stmt-line-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.stmt-day-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 2px 4px;
+  font-size: 0.76rem;
+  font-weight: 650;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.stmt-day-lines {
+  margin-top: 6px;
+}
+.stmt-line {
+  display: grid;
+  grid-template-columns: 46px 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 2px;
+}
+.stmt-line + .stmt-line.first {
+  border-top: 1px solid var(--line-soft, var(--line));
+}
+.stmt-line .when {
+  font-size: 0.76rem;
+  color: var(--ink-3);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.stmt-line .tile {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #fff;
+}
+.stmt-line .w {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.9rem;
+}
+.stmt-line .w b {
+  font-weight: 560;
+}
+.stmt-line .w small {
+  margin-left: 7px;
+  font-size: 0.8rem;
+  color: var(--ink-3);
+}
+.stmt-line.unsure .w small {
+  color: var(--warn);
+}
+.stmt-line .a {
+  font-weight: 600;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.stmt-line .a.in {
+  color: var(--pos);
+}
+.stmt-lines-more {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft, var(--line));
+  font-size: 0.84rem;
+}
+
+/* What changed. */
 .stmt-pick {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
 }
 .stmt-pick select {
-  flex: 1;
-  min-width: 140px;
+  width: auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 .stmt-vs {
   font-size: 0.78rem;
   color: var(--ink-3);
   flex: none;
 }
-
 .stmt-headline {
-  font-size: 1.05rem;
-  font-weight: 620;
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  flex-wrap: wrap;
+  font-size: 1.02rem;
+  font-weight: 500;
+  color: var(--ink-2);
+  line-height: 1.5;
   margin: 0 0 14px;
 }
-.stmt-headline small {
-  font-size: 0.78rem;
-  font-weight: 500;
+.stmt-headline .stmt-change {
+  font-size: 1rem;
+}
+.stmt-headline b.up {
+  color: var(--neg);
+}
+.stmt-headline b.down {
+  color: var(--pos);
+}
+.stmt-compare-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 28px;
+}
+@media (max-width: 860px) {
+  .stmt-compare-cols {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+.stmt-moves li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(60px, 150px) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 0.88rem;
+}
+.stmt-moves li + li {
+  border-top: 1px solid var(--line-soft, var(--line));
+}
+.stmt-moves .n {
+  font-weight: 560;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stmt-moves .pair {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.stmt-moves .pair i {
+  display: block;
+  height: 5px;
+  border-radius: var(--r-pill);
+}
+.stmt-moves .pair i.b {
+  background: color-mix(in srgb, var(--ink-3) 45%, var(--surface-2));
+}
+.stmt-moves .pair i.a {
+  background: var(--brand);
+}
+.stmt-merchants li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 0.88rem;
+}
+.stmt-merchants li span:first-child {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stmt-merchants .a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.stmt-merchants s {
+  font-size: inherit;
+  font-weight: 450;
   color: var(--ink-3);
 }
 
 /* Spending more is the bad direction, which is the opposite of the rest of
-   the app — a net worth going up is good, and an arrow that means one thing
-   on Home and the other here would be worse than no colour at all. Said in
-   its own class rather than reusing the ledger's up/down so the two cannot
-   be confused for the same idea. */
+   the app — a net worth going up is good. Said in its own class rather than
+   reusing the ledger's up/down so the two cannot be confused. */
 .stmt-change {
   font-variant-numeric: tabular-nums;
   font-weight: 620;
@@ -5994,34 +6512,60 @@ hr.rule {
 }
 
 .stmt-compare h4 {
-  font-size: 0.82rem;
+  font-size: 0.74rem;
+  font-weight: 650;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--ink-3);
-  margin: 18px 0 6px;
+  margin: 4px 0 6px;
 }
 .stmt-sub {
-  font-size: 0.76rem;
+  font-size: 0.74rem;
+  font-weight: 600;
   color: var(--ink-3);
   margin: 10px 0 2px;
 }
+.stmt-merchants:first-of-type .stmt-sub {
+  margin-top: 0;
+}
 
+/* Charging you every statement. */
 .stmt-mover {
   display: grid;
   grid-template-columns: 1fr auto auto;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding: 7px 0;
-  border-top: 1px solid var(--line);
 }
-.stmt-mover:first-child {
-  border-top: 0;
+.stmt-mover + .stmt-mover {
+  border-top: 1px solid var(--line-soft, var(--line));
 }
-.stmt-mover .was {
-  font-size: 0.78rem;
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
+.stmt-mover .n {
+  min-width: 0;
+  font-size: 0.9rem;
+  font-weight: 560;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stmt-mover .n small {
+  margin-left: 8px;
+  font-size: 0.78rem;
+  font-weight: 450;
+  color: var(--ink-3);
+}
+@media (max-width: 760px) {
+  .stmt-mover .n small {
+    display: block;
+    margin-left: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.stmt-mover .a {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 0.9rem;
 }
 
 /* The caveat that qualifies everything under it, so it sits above rather than
@@ -6033,6 +6577,7 @@ hr.rule {
   background: color-mix(in srgb, var(--warn, #B45309) 7%, transparent);
   border-radius: var(--r-row);
   padding: 11px 13px;
+  margin-bottom: 14px;
   font-size: 0.82rem;
   line-height: 1.5;
 }
@@ -6042,13 +6587,6 @@ hr.rule {
 }
 .stmt-caveat li {
   margin-top: 3px;
-}
-
-.stmt-side {
-  display: grid;
-  gap: 16px;
-  align-content: start;
-  min-width: 0;
 }
 
 .stmt-empty h3 {
