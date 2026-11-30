@@ -1974,6 +1974,9 @@ const check = (name, ok, detail = '') => {
     !julyAnswer.includes('than'), julyAnswer);
   check('the picked month is marked',
     (await page.locator('.stmt-list li.on .n').textContent()).includes('July 2026'));
+  // The figures below the sentence arrive with the statement itself, a moment
+  // after the sentence, which is worked out from what is already on the page.
+  await page.waitForSelector('.stmt-barcol.on', { timeout: 10000 });
   check('the trend marks it too',
     (await page.locator('.stmt-barcol.on').count()) === 1);
 
