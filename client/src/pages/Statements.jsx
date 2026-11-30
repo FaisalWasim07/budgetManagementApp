@@ -497,9 +497,15 @@ export default function Statements({ phone, readOnly, accounts = [] }) {
   const movedDown = (comparison?.categories ?? []).filter((r) => r.change < 0).sort((a, b) => a.change - b.change)[0];
   const moveMax = Math.max(1, ...(comparison?.categories ?? []).slice(0, 6).flatMap((r) => [r.before, r.after]));
 
+  // The dialogs first and at the same place as in every early return above,
+  // with the page as their sibling. Keeping the first statement turns the empty
+  // state into this page while the scanner is still open; had the page been
+  // the parent, React would have seen a new tree and closed the scanner in the
+  // middle of keeping.
   return (
-    <div className="stmt-page">
+    <>
       {chrome}
+      <div className="stmt-page">
 
       {/* The answer, first. */}
       <p className="stmt-answer" aria-live="polite">
@@ -1013,6 +1019,8 @@ export default function Statements({ phone, readOnly, accounts = [] }) {
         </section>
       )}
 
+      </div>
+
       {forgetting && (
         <ConfirmDialog
           title="Forget this statement?"
@@ -1025,6 +1033,6 @@ export default function Statements({ phone, readOnly, accounts = [] }) {
           onCancel={() => setForgetting(null)}
         />
       )}
-    </div>
+    </>
   );
 }
