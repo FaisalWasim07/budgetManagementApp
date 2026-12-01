@@ -73,11 +73,17 @@ const answer = {
   },
 };
 
-const messages = Object.getPrototypeOf(new Anthropic({ apiKey: 'x' }).messages);
+// Both endpoints: a model with server-side fallbacks is called through the
+// beta one, which takes the `fallbacks` parameter; the rest through the plain
+// one.
+const stubClient = new Anthropic({ apiKey: 'x' });
+const messages = Object.getPrototypeOf(stubClient.messages);
+const betaMessages = Object.getPrototypeOf(stubClient.beta.messages);
 messages.stream = function stub(body) {
   sent.push(body);
   return { finalMessage: async () => answer };
 };
+betaMessages.stream = messages.stream;
 
 // The written summary does not stream — it is a paragraph, not a hundred rows —
 // so it goes through `create` and needs its own stub.
@@ -95,15 +101,16 @@ messages.create = async function stubCreate(body) {
   sent.push(body);
   return prose;
 };
+betaMessages.create = messages.create;
 
 const lastSent = () => sent[sent.length - 1];
 
 (async () => {
   // --- the choice reaches the API -----------------------------------------
-  await service.scan({ text: 'a line', model: 'claude-sonnet-5', effort: 'medium' });
+  await service.scan({ text: 'a line', model: 'claude-sonnet-5-5', effort: 'medium' });
   check(
     'the model picked is the model asked for',
-    lastSent().model === 'claude-sonnet-5',
+    lastSent().model === 'claude-sonnet-5-5',
     lastSent().model,
   );
   check(
@@ -135,18 +142,42 @@ const lastSent = () => sent[sent.length - 1];
     lastSent().output_config.effort,
   );
 
-  // --- effort is a capability, not a preference ---------------------------
-  // Haiku rejects the field outright. Sent there it is not ignored, it fails
-  // the request — so it has to be absent, not merely unset.
-  await service.scan({ text: 'a line', model: 'claude-haiku-4-5', effort: 'high' });
+  // --- effort is always sent ----------------------------------------------
+  // Every model on the list thinks, and their own default effort is higher
+  // than transcription needs, so the effort is sent rather than left out.
+  for (const id of Object.keys(service.MODELS)) {
+    await service.scan({ text: 'a line', model: id, effort: 'high' });
+    check(
+      `${service.MODELS[id].label} is sent the effort asked for`,
+      lastSent().output_config.effort === 'high',
+      JSON.stringify(lastSent().output_config.effort),
+    );
+    check(
+      `and asked for the same shape of answer`,
+      lastSent().output_config.format?.type === 'json_schema',
+    );
+  }
+
+  // --- a decline is re-run rather than failing the scan --------------------
+  // Opus and Sonnet have server-side fallbacks: a declined slice is re-run on
+  // another model in the same request. Haiku has none, so it is not asked for.
+  await service.scan({ text: 'a line', model: 'claude-opus-5-5' });
   check(
-    'a model that does not take an effort is not sent one',
-    !('effort' in lastSent().output_config),
-    Object.keys(lastSent().output_config).join(', '),
+    'Opus is read with fallbacks on',
+    lastSent().fallbacks === 'default' && lastSent().betas?.includes('server-side-fallback-2026-07-01'),
+    JSON.stringify({ fallbacks: lastSent().fallbacks, betas: lastSent().betas }),
+  );
+  await service.scan({ text: 'a line', model: 'claude-sonnet-5-5' });
+  check('so is Sonnet', lastSent().fallbacks === 'default');
+  await service.scan({ text: 'a line', model: 'claude-haiku-5-5' });
+  check(
+    'Haiku is not asked for a fallback it does not have',
+    !('fallbacks' in lastSent()) && !('betas' in lastSent()),
+    Object.keys(lastSent()).join(', '),
   );
   check(
-    'it is still asked for the same shape of answer',
-    lastSent().output_config.format?.type === 'json_schema',
+    'no model is sent a thinking setting, which every one of them rejects in some form',
+    sent.every((body) => !('thinking' in body)),
   );
 
   // --- what makes the caching work ----------------------------------------
@@ -230,11 +261,13 @@ const lastSent = () => sent[sent.length - 1];
 
   // --- the money ----------------------------------------------------------
   const usage = { input: 10_000, output: 2_000, cacheRead: 0, cacheWrite: 0 };
-  const opus = service.priceOf({ model: 'claude-opus-5', usage });
-  const sonnet = service.priceOf({ model: 'claude-sonnet-5', usage });
-  const haiku = service.priceOf({ model: 'claude-haiku-4-5', usage });
-  // 10,000 in at $5 and 2,000 out at $25 per million.
-  check('a run is priced from the tokens it used', Math.abs(opus - 0.1) < 1e-9, String(opus));
+  const opus = service.priceOf({ model: 'claude-opus-5-5', usage });
+  const sonnet = service.priceOf({ model: 'claude-sonnet-5-5', usage });
+  const haiku = service.priceOf({ model: 'claude-haiku-5-5', usage });
+  // 10,000 in at $4 and 2,000 out at $20 per million.
+  check('a run is priced from the tokens it used', Math.abs(opus - 0.08) < 1e-9, String(opus));
+  // 10,000 in at $0.10 and 2,000 out at $0.50.
+  check('Haiku at its own rates', Math.abs(haiku - 0.002) < 1e-9, String(haiku));
   check(
     'a cheaper model is cheaper',
     sonnet < opus && haiku < sonnet,
@@ -252,15 +285,15 @@ const lastSent = () => sent[sent.length - 1];
   // of it. Getting this backwards drove the fresh input to zero on every slice
   // after the first and under-reported a real scan by a fifth.
   const nineFresh = service.priceOf({
-    model: 'claude-opus-5',
+    model: 'claude-opus-5-5',
     usage: { input: 19_000, output: 2_000, cacheRead: 0, cacheWrite: 0 },
   });
   const nineCached = service.priceOf({
-    model: 'claude-opus-5',
+    model: 'claude-opus-5-5',
     usage: { input: 10_000, output: 2_000, cacheRead: 9_000, cacheWrite: 0 },
   });
   // The whole reason the instructions are sent as one cacheable block: on every
-  // slice after the first they are read back at about a tenth of the price.
+  // slice after the first they are read back at a small fraction of the price.
   check(
     'nineteen thousand tokens in cost less when nine of them came from cache',
     nineCached < nineFresh,
@@ -274,7 +307,7 @@ const lastSent = () => sent[sent.length - 1];
   // The bug itself, pinned: cached tokens are additional input, so adding them
   // to a run can only make it dearer. It used to make it cheaper than free.
   const withCache = service.priceOf({
-    model: 'claude-opus-5',
+    model: 'claude-opus-5-5',
     usage: { input: 10_000, output: 2_000, cacheRead: 9_000, cacheWrite: 0 },
   });
   check(
@@ -282,23 +315,24 @@ const lastSent = () => sent[sent.length - 1];
     withCache > opus,
     `${withCache} vs ${opus} with no cache`,
   );
+  // Read back at Opus's own cache rate, $0.20 per million.
   check(
     'and the fresh input is still paid for in full',
-    Math.abs(withCache - (opus + (9_000 * 0.1 * 5) / 1e6)) < 1e-9,
+    Math.abs(withCache - (opus + (9_000 * 0.2) / 1e6)) < 1e-9,
     String(withCache),
   );
 
   const written = service.priceOf({
-    model: 'claude-opus-5',
+    model: 'claude-opus-5-5',
     usage: { input: 10_000, output: 2_000, cacheRead: 0, cacheWrite: 9_000 },
   });
   check(
     'writing the cache costs a quarter more than sending those tokens plainly',
-    Math.abs(written - (opus + (9_000 * 1.25 * 5) / 1e6)) < 1e-9,
+    Math.abs(written - (opus + (9_000 * 1.25 * 4) / 1e6)) < 1e-9,
     String(written),
   );
 
-  const free = service.priceOf({ model: 'claude-opus-5', usage: { input: 0, output: 0 } });
+  const free = service.priceOf({ model: 'claude-opus-5-5', usage: { input: 0, output: 0 } });
   check('a run that used nothing costs nothing', free === 0, String(free));
 
   // --- the list the browser is given --------------------------------------
@@ -321,7 +355,7 @@ const lastSent = () => sent[sent.length - 1];
   // constant is checked here because it is a decision, not a detail.
   check(
     'a statement is read with Sonnet by default',
-    service.DEFAULT_MODEL === 'claude-sonnet-5',
+    service.DEFAULT_MODEL === 'claude-sonnet-5-5',
     service.DEFAULT_MODEL,
   );
   check(
@@ -377,17 +411,21 @@ const lastSent = () => sent[sent.length - 1];
     mismatched,
   );
 
-  const paragraph = await service.summarise({ analysis, currency: 'AED', model: 'claude-sonnet-5', effort: 'low' });
+  const paragraph = await service.summarise({ analysis, currency: 'AED', model: 'claude-sonnet-5-5', effort: 'low' });
   check('the summary comes back as prose', paragraph.summary.startsWith('August was'), paragraph.summary);
   check('the digest is the whole of what is sent',
     lastSent().messages.length === 1 && lastSent().messages[0].content === digest,
     JSON.stringify(lastSent().messages).slice(0, 120));
   check('written at the effort it was asked for', lastSent().output_config.effort === 'low',
     JSON.stringify(lastSent().output_config));
-  check('and capped well below what a paragraph could ever need',
-    lastSent().max_tokens <= 1000, String(lastSent().max_tokens));
+  // Capped, as a ceiling on a runaway. Thinking counts against the cap on every
+  // model on the list, so it leaves room for some before the paragraph, and is
+  // still nowhere near what a scan is allowed.
+  check('and capped well below what a reading is allowed',
+    lastSent().max_tokens <= 2000 && lastSent().max_tokens < service.MAX_TOKENS,
+    String(lastSent().max_tokens));
   // A cent or two was the promise made on the button.
-  const summaryCost = service.priceOf({ model: 'claude-sonnet-5', usage: paragraph.usage });
+  const summaryCost = service.priceOf({ model: 'claude-sonnet-5-5', usage: paragraph.usage });
   check(
     'a summary costs a cent or two, which is what the button says it does',
     summaryCost > 0 && summaryCost < 0.05,

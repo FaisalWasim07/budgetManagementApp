@@ -15,47 +15,67 @@ const Anthropic = require('@anthropic-ai/sdk');
 // model nobody chose — anything arriving from a client is a suggestion, and an
 // unrecognised one falls back rather than being passed on to the API.
 //
-// `effort` is not universal. It is rejected outright by Haiku 4.5, so the flag
-// is a capability rather than a preference: sending it there fails the request.
+// Prices are dollars per million tokens: `input` and `output` as sent and
+// written, `cacheRead` for input read back from cache. Reading back from cache
+// is no longer a fixed tenth of the input price on every model, so it is
+// written down per model rather than derived.
+//
+// `effort` is a capability rather than a preference: a model that does not
+// take one rejects the field rather than ignoring it. Every model on the list
+// takes one now, but the flag stays, so a model added later that does not is
+// one word to mark.
+//
+// `fallback` is whether the API may re-run a declined request on another model
+// (server-side fallbacks). A statement is ordinary financial text, but safety
+// classifiers can still decline one, and without this a decline is a failed
+// scan. Haiku has no server-side fallback, so there a decline is still said as
+// one.
 const MODELS = {
-  'claude-opus-5': {
-    label: 'Opus 5',
+  'claude-opus-5-5': {
+    label: 'Opus 5.5',
     note: 'The most careful reader, and the dearest. Worth trying on a statement that came back wrong.',
-    input: 5,
-    output: 25,
+    input: 4,
+    output: 20,
+    cacheRead: 0.2,
     effort: true,
+    fallback: true,
   },
-  'claude-sonnet-5': {
-    label: 'Sonnet 5',
-    note: 'The usual choice. On a real statement it read exactly the figures Opus did, for about a quarter of the price.',
+  'claude-sonnet-5-5': {
+    label: 'Sonnet 5.5',
+    note: 'The usual choice: careful enough for a statement, at half the price of Opus.',
     input: 2,
     output: 10,
+    cacheRead: 0.1,
     effort: true,
+    fallback: true,
   },
-  'claude-haiku-4-5': {
-    label: 'Haiku 4.5',
-    note: 'A fifth of Opus. Reading a statement is mostly transcription.',
-    input: 1,
-    output: 5,
-    effort: false,
+  'claude-haiku-5-5': {
+    label: 'Haiku 5.5',
+    note: 'A fortieth of Opus. Reading a statement is mostly transcription.',
+    // The rate for prompts of 100K tokens or fewer, which every slice is: a
+    // slice is sixty lines and the instructions, a few thousand tokens.
+    input: 0.1,
+    output: 0.5,
+    cacheRead: 0.01,
+    effort: true,
+    fallback: false,
   },
 };
 
-// Sonnet, not Opus, and on evidence rather than on price alone: read against
-// the same August statement, at low effort, Sonnet produced figures identical
-// to Opus 5's — every row, every date, the same closing balance — at roughly a
-// quarter of the cost. Paying four times as much for the same answer is not
-// carefulness. Opus is still on the list, one click away, for the statement
-// that comes back looking wrong.
-const DEFAULT_MODEL = 'claude-sonnet-5';
+// Sonnet, not Opus. Against the same August statement at low effort, the
+// previous Sonnet produced figures identical to the previous Opus's — every
+// row, every date, the same closing balance — at a fraction of the cost, and
+// the current pair keep that relationship at half the price apart. Opus is on
+// the list, one click away, for the statement that comes back looking wrong.
+const DEFAULT_MODEL = 'claude-sonnet-5-5';
+
+// The beta that lets a declined request be re-run on another model, chosen by
+// the API from the kind of decline, so there is no fallback list to keep up.
+const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
 // Anything above high is for problems with something to reason about, which
 // reading a printed list of transactions is not.
 const EFFORTS = ['low', 'medium', 'high'];
-
-// Cached input is billed at roughly a tenth, which is the whole reason the
-// instructions are sent as a cacheable block.
-const CACHE_DISCOUNT = 0.1;
 
 // What the browser needs to offer a choice, without it holding the prices.
 const choices = () => ({
@@ -85,11 +105,13 @@ const MAX_TOKENS = 8000;
 // with the amounts printed on them; what is being asked for is to write them
 // out as rows and name what each merchant is.
 //
-// Opus thinks by default, at high effort, and thinking bills as output. On a
-// task with nothing to reason about that is money spent producing deliberation
-// nobody reads — and it was the single largest thing wrong with what a scan
-// cost. Low effort is the right setting for work of this shape, and it is
-// faster for the same reason.
+// Every model on the list thinks, and thinking bills as output; it cannot be
+// turned off, only turned down, and the defaults are higher than this needs.
+// On a task with nothing to reason about that is money spent producing
+// deliberation nobody reads — and it was the single largest thing wrong with
+// what a scan cost. Low effort is the right setting for work of this shape,
+// and it is faster for the same reason. It is always sent, never left to the
+// model's own default.
 const DEFAULT_EFFORT = 'low';
 
 // The categories a statement may be read into — a closed list, and the single
@@ -438,17 +460,22 @@ async function scan({ text, currency = null, model: asked, effort: askedEffort }
   try {
     // Streamed because the response is long and a non-streaming request of this
     // size runs into the SDK's HTTP timeout before the model has finished.
-    const stream = anthropic.messages.stream({
+    const body = {
       model,
       max_tokens: MAX_TOKENS,
       system: systemFor({ currency }),
       messages: [{ role: 'user', content: text }],
-      // Effort only where the model takes one. Haiku rejects the field rather
-      // than ignoring it, so this is not a nicety.
+      // Effort only where the model takes one: a model that does not rejects
+      // the field rather than ignoring it, so this is not a nicety.
       output_config: spec.effort
         ? { effort, format: { type: 'json_schema', schema: ROW_SCHEMA } }
         : { format: { type: 'json_schema', schema: ROW_SCHEMA } },
-    });
+    };
+    // Where the model has server-side fallbacks, a declined slice is re-run on
+    // another model inside the same request rather than failing the scan.
+    const stream = spec.fallback
+      ? anthropic.beta.messages.stream({ ...body, betas: [FALLBACK_BETA], fallbacks: 'default' })
+      : anthropic.messages.stream(body);
     message = await stream.finalMessage();
   } catch (err) {
     if (err instanceof Anthropic.AuthenticationError) {
@@ -466,6 +493,7 @@ async function scan({ text, currency = null, model: asked, effort: askedEffort }
 
   // A refusal comes back as a normal 200 with nothing useful in it, so it is
   // checked before the content is read rather than after it fails to parse.
+  // With fallbacks on, reaching this means every model that tried declined.
   if (message.stop_reason === 'refusal') {
     throw new StatementScanError('That file was declined as a statement.', 'DECLINED', 422);
   }
@@ -512,9 +540,15 @@ function priceOf({ model, usage }) {
   const cached = usage.cacheRead || 0;
   const written = usage.cacheWrite || 0;
   // Writing a cache entry costs a quarter more than sending the tokens plainly;
-  // reading one back costs a tenth.
+  // reading one back costs the model's own cache rate.
+  //
+  // Priced at the model asked for. When a declined slice is re-run on a
+  // fallback model, that part bills at the fallback's rates, which this does
+  // not know; declines on a bank statement are rare enough that the estimate
+  // stays an estimate rather than becoming a second price list.
   const dollars =
-    ((fresh + written * 1.25 + cached * CACHE_DISCOUNT) * spec.input +
+    ((fresh + written * 1.25) * spec.input +
+      cached * spec.cacheRead +
       (usage.output || 0) * spec.output) /
     1_000_000;
   return dollars;
@@ -530,7 +564,12 @@ function priceOf({ model, usage }) {
 // It is behind a button rather than automatic for exactly that reason: most
 // scans are opened to check one line, and charging for prose nobody asked to
 // read is how a feature that costs money loses its welcome.
-const SUMMARY_MAX_TOKENS = 700;
+//
+// A ceiling, not a target. Thinking counts against it on every model on the
+// list, so it leaves room for some before the paragraph: at 700 a model that
+// thought first could run out before writing a word, and the answer came back
+// empty.
+const SUMMARY_MAX_TOKENS = 2000;
 
 // The model is handed figures, never rows, and never anything it could add up
 // differently from the app. Same division of labour as the reading: it is
@@ -622,13 +661,16 @@ async function summarise({ analysis, currency = null, model: asked, effort: aske
 
   let message;
   try {
-    message = await anthropic.messages.create({
+    const body = {
       model,
       max_tokens: SUMMARY_MAX_TOKENS,
       system: [{ type: 'text', text: SUMMARY_SYSTEM, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: digestFor({ analysis, currency }) }],
       ...(spec.effort ? { output_config: { effort } } : {}),
-    });
+    };
+    message = spec.fallback
+      ? await anthropic.beta.messages.create({ ...body, betas: [FALLBACK_BETA], fallbacks: 'default' })
+      : await anthropic.messages.create(body);
   } catch (err) {
     if (err instanceof Anthropic.AuthenticationError) {
       throw new StatementScanError('That Anthropic API key was refused.', 'BAD_API_KEY', 503);
@@ -675,5 +717,6 @@ module.exports = {
   MODELS,
   DEFAULT_MODEL,
   DEFAULT_EFFORT,
+  MAX_TOKENS,
   EFFORTS,
 };

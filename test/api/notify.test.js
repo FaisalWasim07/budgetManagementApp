@@ -199,11 +199,19 @@ const MONEY = /(\d[\d,]*\.\d{2})|(\b\d{1,3}(,\d{3})+\b)|(\b(AED|USD|GBP|EUR|INR|
     `${right.status} ${JSON.stringify(right.data)}`
   );
 
-  // Nobody has a push subscription in this suite, so it should have decided
-  // there was nothing to send rather than failing to send.
+  // Nobody in this suite's household has a push subscription, so for it the
+  // job should have decided there was nothing to send rather than failing to
+  // send. Only this household is checked: the job runs for the whole
+  // database, and an earlier suite (push.test.js) leaves a device whose
+  // endpoint cannot be reached. On the first of a month that household is due
+  // its month opener, the send to the dead endpoint fails, and a check over
+  // every household failed with it, on that one day.
+  const ours = Array.isArray(right.data.sent)
+    ? right.data.sent.filter((entry) => entry.householdId === householdId)
+    : null;
   check(
     'sending nothing is a normal outcome, not an error',
-    Array.isArray(right.data.sent) && right.data.sent.length === 0,
+    Array.isArray(ours) && ours.length === 0,
     JSON.stringify(right.data.sent)
   );
 

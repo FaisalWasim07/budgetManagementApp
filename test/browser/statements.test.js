@@ -508,22 +508,19 @@ const check = (name, ok, detail = '') => {
     await page.locator('.scan-model .muted').first().textContent(),
   );
 
-  // Effort is a capability, not a preference: Haiku refuses the field outright,
-  // so offering the control beside it would be offering a way to break the scan.
+  // Effort is a capability, offered beside a model only where it takes one.
+  // Every model on the list takes one now, Haiku included, so the control
+  // stays when Haiku is picked.
   check(
     'a model that takes an effort offers one',
     (await page.locator('.scan-model select').count()) === 2,
     String(await page.locator('.scan-model select').count()),
   );
-  await models.selectOption('claude-haiku-4-5');
-  await page
-    .waitForFunction(() => document.querySelectorAll('.scan-model select').length === 1, null, {
-      timeout: 5000,
-    })
-    .catch(() => {});
+  await models.selectOption('claude-haiku-5-5');
+  await page.waitForTimeout(200);
   check(
-    'and one that does not, does not',
-    (await page.locator('.scan-model select').count()) === 1,
+    'and Haiku takes one too',
+    (await page.locator('.scan-model select').count()) === 2,
     String(await page.locator('.scan-model select').count()),
   );
 
@@ -533,10 +530,10 @@ const check = (name, ok, detail = '') => {
   await page.waitForSelector('.scan-model select', { timeout: 20000 });
   check(
     'the choice is still there next time',
-    (await page.locator('.scan-model select').first().inputValue()) === 'claude-haiku-4-5',
+    (await page.locator('.scan-model select').first().inputValue()) === 'claude-haiku-5-5',
     await page.locator('.scan-model select').first().inputValue(),
   );
-  await page.locator('.scan-model select').first().selectOption('claude-opus-5');
+  await page.locator('.scan-model select').first().selectOption('claude-opus-5-5');
   await page.waitForFunction(
     () => document.querySelectorAll('.scan-model select').length === 2,
     null,
@@ -711,7 +708,7 @@ const check = (name, ok, detail = '') => {
           statement: body.statement ?? null,
           // The route prices each slice, because the prices live with it. The
           // browser only ever adds the slices up.
-          model: 'claude-opus-5',
+          model: 'claude-opus-5-5',
           usage: { input: 12000, output: 3000, cacheRead: 9000, cacheWrite: 0 },
           cost: 0.0885,
         }),
@@ -849,7 +846,7 @@ const check = (name, ok, detail = '') => {
     cost.includes('21,000 tokens in'),
     cost,
   );
-  check('and it names what actually read the statement', cost.includes('Opus 5'), cost);
+  check('and it names what actually read the statement', cost.includes('Opus 5.5'), cost);
   check(
     'with the tokens kept, because they are what explains the money',
     cost.includes('tokens in'),
@@ -1058,7 +1055,7 @@ const check = (name, ok, detail = '') => {
       contentType: 'application/json',
       body: JSON.stringify({
         summary: 'Almost four fifths of what went out was one government charge.',
-        model: 'claude-sonnet-5',
+        model: 'claude-sonnet-5-5',
         usage: { input: 600, output: 250, cacheRead: 0, cacheWrite: 0 },
         cost: 0.0037,
       }),
@@ -1437,7 +1434,7 @@ const check = (name, ok, detail = '') => {
   );
   check(
     'what was picked is what every slice is read with',
-    asked.every((a) => a.model === 'claude-opus-5' && a.effort === 'medium'),
+    asked.every((a) => a.model === 'claude-opus-5-5' && a.effort === 'medium'),
     JSON.stringify(asked[0]),
   );
   check(
@@ -1498,7 +1495,7 @@ const check = (name, ok, detail = '') => {
           confidence: 'high',
         })),
         statement: { openingBalance: 0, closingBalance: -4095, periodStart: null, periodEnd: null },
-        model: 'claude-opus-5',
+        model: 'claude-opus-5-5',
         usage: { input: 4000, output: 900, cacheRead: 3000, cacheWrite: 0 },
         cost: 0.01,
       }),
@@ -1678,7 +1675,7 @@ const check = (name, ok, detail = '') => {
           confidence: 'high',
         })),
         statement: null,
-        model: 'claude-opus-5',
+        model: 'claude-opus-5-5',
         usage: { input: 4000, output: 900, cacheRead: 3000, cacheWrite: 0 },
         cost: 0.01,
       }),
