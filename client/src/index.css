@@ -5921,8 +5921,7 @@ hr.rule {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  box-shadow: var(--shadow);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 .stmt-month:hover {
   border-color: color-mix(in srgb, var(--brand) 40%, var(--line));
@@ -5940,9 +5939,15 @@ hr.rule {
   color: var(--ink-3);
   white-space: nowrap;
 }
+/* The picked month: an accent edge and a light tint, both inside the card.
+   A glow drawn outside it was clipped by the strip, which scrolls sideways
+   and so cuts off anything past its edges. */
 .stmt-list li.on .stmt-month {
-  border-color: color-mix(in srgb, var(--brand) 60%, var(--line));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 15%, transparent);
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 8%, var(--surface));
+}
+.stmt-list li.on .stmt-month .n {
+  color: var(--brand-deep);
 }
 .stmt-month.stmt-add {
   flex: 0 0 auto;
@@ -6163,6 +6168,8 @@ hr.rule {
   }
   .stmt-insight {
     flex: 0 0 236px;
+    /* The row scrolls sideways here, which would clip a shadow. */
+    box-shadow: none;
   }
 }
 .stmt-insight {
