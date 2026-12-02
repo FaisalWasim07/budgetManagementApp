@@ -1021,9 +1021,11 @@ const check = (name, ok, detail = '') => {
     });
   await page.click('.scan-group-by button:has-text("Merchant")');
   const byMerchant = await readGroups();
+  // One group per merchant on the screen: as many groups as distinct names.
+  const distinct = new Set(byMerchant.flatMap((g) => g.rows.map((r) => r.merchant.trim().toLowerCase())));
   check('lines can be grouped by merchant',
-    byMerchant.length > 0 && byMerchant.length < (await page.locator('.scan-rows tbody tr:not(.scan-group)').count()),
-    `${byMerchant.length} groups`);
+    byMerchant.length > 0 && byMerchant.length === distinct.size,
+    `${byMerchant.length} groups for ${distinct.size} merchants`);
   check('each group holds one merchant',
     byMerchant.every((g) => g.rows.every((r) => r.merchant.trim().toLowerCase() === g.label.trim().toLowerCase())),
     byMerchant.map((g) => `${g.label}:${g.rows.length}`).join(' '));
@@ -1035,8 +1037,6 @@ const check = (name, ok, detail = '') => {
       return spent === 0 || Math.abs(num(g.total.split('·')[0]) - spent) < 0.01;
     }),
     byMerchant.slice(0, 3).map((g) => `${g.label} ${g.total}`).join(' | '));
-  const repeated = byMerchant.find((g) => g.label.includes('DUB4471') || g.rows.length > 1);
-  check('a merchant seen twice is one group', Boolean(repeated), repeated ? `${repeated.label} ×${repeated.rows.length}` : 'none');
 
   await page.click('.scan-group-by button:has-text("Date")');
   const byDate = await readGroups();
@@ -1057,9 +1057,11 @@ const check = (name, ok, detail = '') => {
   const pickedIn = firstTwo.filter((t) => t.includes('+')).reduce((t, x) => t + num(x), 0);
   const pickedOut = firstTwo.filter((t) => !t.includes('+')).reduce((t, x) => t + num(x), 0);
   const barSum = await page.locator('.scan-picked-sum').textContent();
+  // The bar says spent first and money in after a "+", each as a figure.
+  const [barOut, barIn] = barSum.includes('+') ? barSum.split('+') : [barSum, ''];
   check('and the bar shows what they come to',
-    (pickedOut === 0 || barSum.includes(pickedOut.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','))) &&
-      (pickedIn === 0 || barSum.includes('+')),
+    Math.abs((pickedOut ? num(barOut) : 0) - pickedOut) < 0.01 &&
+      Math.abs((pickedIn ? num(barIn) : 0) - pickedIn) < 0.01,
     `${barSum} for ${firstTwo.join(' + ')}`);
   await page.locator('.scan-rows tr.scan-group').first().locator('input.scan-pick').check();
   const firstGroup = (await readGroups())[0];
