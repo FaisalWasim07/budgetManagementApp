@@ -11,19 +11,22 @@ export const CURRENCIES = [
 // there the exact amount is the point.
 export function formatCurrency(amount, currency = 'AED', { compact = false } = {}) {
   if (amount == null || Number.isNaN(amount)) return '—';
+  // A whole amount is written whole. A column of ".00" down the side of a list
+  // is two characters of nothing on every row, and the cents are still printed
+  // the moment an entry actually has any.
+  const digits = compact
+    ? { maximumFractionDigits: 0 }
+    : { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2 };
+  // A plain figure has no currency to say how many decimals it takes, so it is
+  // told: two, like money.
+  const plain = compact ? digits : { ...digits, maximumFractionDigits: 2 };
+  // No currency at all — a statement that never printed one — is a plain
+  // figure, not the figure followed by the word "null".
+  if (!currency) return new Intl.NumberFormat(undefined, plain).format(amount);
   try {
-    return new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency,
-      // A whole amount is written whole. A column of ".00" down the side of a
-      // list is two characters of nothing on every row, and the cents are
-      // still printed the moment an entry actually has any.
-      ...(compact
-        ? { maximumFractionDigits: 0 }
-        : { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2 }),
-    }).format(amount);
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency, ...digits }).format(amount);
   } catch {
-    return `${amount.toFixed(2)} ${currency}`;
+    return `${new Intl.NumberFormat(undefined, plain).format(amount)} ${currency}`;
   }
 }
 

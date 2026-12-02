@@ -3971,6 +3971,106 @@ th.num {
   background: var(--surface-2);
 }
 
+/* Grouping, and the heading row over each group: its name, how many lines,
+   and what they come to. Tinted so the groups read as blocks, with the total
+   in the amount column where the eye already goes for money. */
+.scan-group-by {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+.scan-group-by > .muted {
+  margin-right: 2px;
+}
+.scan-rows tr.scan-group td {
+  padding: 9px 8px 7px;
+  background: color-mix(in srgb, var(--brand) 7%, var(--surface));
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  vertical-align: baseline;
+}
+.scan-rows tr.scan-group td b {
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+.scan-rows tr.scan-group td small {
+  display: inline;
+  margin-left: 8px;
+  color: var(--ink-3);
+}
+.scan-rows tr.scan-group td.num {
+  font-weight: 650;
+  font-size: 0.88rem;
+}
+.scan-rows tr.scan-group .in {
+  color: var(--good, var(--brand-deep));
+}
+
+/* Picking lines. A whole line is the target; the box shows the state. */
+.scan-rows tbody tr:not(.scan-group) {
+  cursor: pointer;
+}
+.scan-rows tbody tr:not(.scan-group):hover td {
+  background: color-mix(in srgb, var(--ink-3) 6%, transparent);
+}
+.scan-rows tr.picked td,
+.scan-rows tr.picked:hover td {
+  background: color-mix(in srgb, var(--brand) 12%, var(--surface));
+}
+.scan-pick {
+  width: 15px;
+  height: 15px;
+  margin: 0 8px 0 0;
+  vertical-align: -2px;
+  accent-color: var(--brand-deep);
+  cursor: pointer;
+}
+
+/* What the picked lines come to, held at the bottom of the scrolling report
+   while there is a pick. */
+.scan-picked-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin-top: 12px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--brand) 45%, var(--line));
+  border-radius: var(--r-row, 14px);
+  background: var(--surface);
+  box-shadow: var(--shadow-lift);
+}
+.scan-picked-what {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-right: auto;
+}
+.scan-picked-what small {
+  font-size: 0.78rem;
+  color: var(--ink-3);
+}
+.scan-picked-sum {
+  font-size: 1.05rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.scan-picked-sum .in {
+  color: var(--good, var(--brand-deep));
+}
+.scan-picked-actions {
+  display: flex;
+  gap: 12px;
+  font-size: 0.84rem;
+}
+
 /* On a phone the table stops being a table.
    Four columns in 390px is a sideways scroll, and the column that falls off the
    right edge is the amount — the one thing every row is read for. The same
@@ -4036,6 +4136,30 @@ th.num {
     grid-row: 2;
     font-size: 0.74rem;
     color: var(--ink-3);
+  }
+  /* A group's heading row has two cells, the name and the total, side by side
+     on one line rather than placed by the four-column rules around this. */
+  .scan-rows tbody tr.scan-group {
+    padding: 8px 10px;
+    margin-top: 6px;
+    border-radius: 10px;
+    border-bottom: none;
+    background: color-mix(in srgb, var(--brand) 7%, var(--surface));
+  }
+  .scan-rows tbody tr.scan-group td {
+    background: none;
+    border: 0;
+    padding: 0;
+  }
+  .scan-rows tbody tr.scan-group td:nth-child(1) {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: inherit;
+    color: inherit;
+  }
+  .scan-rows tbody tr.scan-group td:nth-child(2) {
+    grid-column: 2;
+    grid-row: 1;
   }
   .scan-rows tbody td:nth-child(3) {
     grid-column: 2;

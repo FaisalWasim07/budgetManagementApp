@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Money } from '../utils/display';
 import { rank } from '../utils/statementRanking';
 import { groupCategories, groupKey, unplacedNote } from '../utils/statementCategories';
@@ -192,6 +192,15 @@ export default function StatementReport({
   // question two rather than by anything in question four. Held apart from the
   // chips above so it reads as what it is: a door somebody came through.
   const [only, setOnly] = useState(start?.only ?? null);
+  // How the table is grouped: not at all, by day, or by merchant. Each group
+  // gets a heading row with its count and total, which is the question a
+  // narrowed table is usually being asked — "how much at Talabat", "how much on
+  // the 20th" — and adding up a column by eye is not an answer to it.
+  const [group, setGroup] = useState(start?.group ?? 'none');
+  // Lines picked by hand, by their place in the statement, so a pick survives
+  // re-sorting, regrouping and filtering. What they add up to is shown in a bar
+  // under the table: "these four coffees came to what?" without a calculator.
+  const [picked, setPicked] = useState(() => new Set());
   const paneRef = useRef(null);
   const marks = useRef({});
 
@@ -306,6 +315,130 @@ export default function StatementReport({
     if (!sort) return list;
     return [...list].sort((a, b) => SORTS[sort.by](a, b) * sort.dir);
   }, [rows, filter, query, sort, only]);
+
+  // The shown rows in groups, each with what it adds up to. Rows keep the order
+  // the table is sorted in; the groups have their own order: days run in date
+  // order (turned round when the table is sorted newest first), merchants run
+  // largest first (alphabetical when the table is sorted by merchant).
+  const groups = useMemo(() => {
+    if (group === 'none') return null;
+    const keyOf =
+      group === 'date'
+        ? (row) => String(row.date ?? '')
+        : (row) => String(row.merchant || row.raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const byKey = new Map();
+    for (const row of shown) {
+      const key = keyOf(row);
+      if (!byKey.has(key)) {
+        byKey.set(key, {
+          key,
+          label: group === 'date' ? shortDate(row.date) : row.merchant || row.raw,
+          rows: [],
+          out: 0,
+          in: 0,
+        });
+      }
+      const g = byKey.get(key);
+      g.rows.push(row);
+      if (row.direction === 'in') g.in += row.amount;
+      else g.out += row.amount;
+    }
+    const list = [...byKey.values()].map((g) => ({
+      ...g,
+      out: Math.round(g.out * 100) / 100,
+      in: Math.round(g.in * 100) / 100,
+    }));
+    if (group === 'date') {
+      const dir = sort?.by === 'date' ? sort.dir : 1;
+      return list.sort((a, b) => a.key.localeCompare(b.key) * dir);
+    }
+    if (sort?.by === 'merchant') {
+      return list.sort((a, b) => String(a.label).localeCompare(String(b.label)) * sort.dir);
+    }
+    return list.sort((a, b) => b.out - a.out || b.in - a.in || String(a.label).localeCompare(String(b.label)));
+  }, [group, shown, sort]);
+
+  const placeOf = useMemo(() => new Map(rows.map((row, i) => [row, i])), [rows]);
+  const isPicked = (row) => picked.has(placeOf.get(row));
+  const togglePick = (row) =>
+    setPicked((held) => {
+      const next = new Set(held);
+      const at = placeOf.get(row);
+      if (next.has(at)) next.delete(at);
+      else next.add(at);
+      return next;
+    });
+  // A group's box: picks every line in it, or clears them when all are picked.
+  const pickMany = (list, on) =>
+    setPicked((held) => {
+      const next = new Set(held);
+      for (const row of list) {
+        const at = placeOf.get(row);
+        if (on) next.add(at);
+        else next.delete(at);
+      }
+      return next;
+    });
+  const pickedSum = useMemo(() => {
+    if (picked.size === 0) return null;
+    const visible = new Set(shown.map((row) => placeOf.get(row)));
+    let out = 0;
+    let inn = 0;
+    let hidden = 0;
+    for (const at of picked) {
+      const row = rows[at];
+      if (!row) continue;
+      if (row.direction === 'in') inn += row.amount;
+      else out += row.amount;
+      if (!visible.has(at)) hidden += 1;
+    }
+    return {
+      count: picked.size,
+      out: Math.round(out * 100) / 100,
+      in: Math.round(inn * 100) / 100,
+      hidden,
+    };
+  }, [picked, rows, shown, placeOf]);
+
+  // One line of the table, the same whether or not it sits under a group.
+  // Pressing anywhere on it picks it; the box is there to show it and for the
+  // keyboard.
+  const lineRow = (row, key) => (
+    <tr
+      key={key}
+      className={`${row.confidence === 'low' ? 'unsure' : ''}${isPicked(row) ? ' picked' : ''}`.trim() || undefined}
+      onClick={(e) => {
+        if (e.target.closest('a, button, input')) return;
+        togglePick(row);
+      }}
+    >
+      <td className="when">
+        <input
+          type="checkbox"
+          className="scan-pick"
+          checked={isPicked(row)}
+          onChange={() => togglePick(row)}
+          aria-label={`Select ${row.merchant || row.raw}, ${shortDate(row.date)}`}
+        />
+        {shortDate(row.date)}
+        {/* The posting date, when the statement printed two columns and they
+          differ — a bank fact rather than a spending fact, so it sits quieter. */}
+        {row.postDate && <small className="post-date">posts {row.postDate}</small>}
+      </td>
+      <td>
+        <b>{row.merchant}</b>
+        <small>{row.what}</small>
+        {/* The line as the bank printed it, so the tidier version above can be
+          checked rather than trusted. */}
+        <small className="raw">{row.raw}</small>
+      </td>
+      <td>{row.category}</td>
+      <td className={`num ${row.direction === 'in' ? 'in' : ''}`}>
+        {row.direction === 'in' ? '+' : ''}
+        <Money amount={row.amount} currency={currency} />
+      </td>
+    </tr>
+  );
 
   const clickHeader = (by) =>
     setSort((held) => (held?.by === by ? { by, dir: held.dir * -1 } : { by, dir: FIRST_DIR[by] }));
@@ -1023,7 +1156,26 @@ export default function StatementReport({
                   </button>
                 )}
               </div>
+              {/* Grouping, beside the filters it works with. */}
+              <span className="scan-group-by" role="group" aria-label="Group by">
+                <span className="muted">Group by</span>
+                {[
+                  ['none', 'None'],
+                  ['date', 'Date'],
+                  ['merchant', 'Merchant'],
+                ].map(([key, label]) => (
+                  <button
+                    key={key}
+                    className={`scan-chip${group === key ? ' on' : ''}`}
+                    aria-pressed={group === key}
+                    onClick={() => setGroup(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </span>
               <span className="muted scan-showing">
+                {groups ? `${groups.length} ${group === 'date' ? 'day' : 'merchant'}${groups.length === 1 ? '' : 's'} · ` : ''}
                 {shown.length === rows.length
                   ? `showing all ${rows.length}`
                   : `showing ${shown.length} of ${rows.length}`}
@@ -1074,29 +1226,40 @@ export default function StatementReport({
                   </tr>
                 </thead>
                 <tbody>
-                  {shown.map((row, i) => (
-                    <tr key={i} className={row.confidence === 'low' ? 'unsure' : undefined}>
-                      <td className="when">
-                        {shortDate(row.date)}
-                        {/* The posting date, when the statement printed two
-                          columns and they differ — a bank fact rather than a
-                          spending fact, so it sits quieter. */}
-                        {row.postDate && <small className="post-date">posts {row.postDate}</small>}
-                      </td>
-                      <td>
-                        <b>{row.merchant}</b>
-                        <small>{row.what}</small>
-                        {/* The line as the bank printed it, so the tidier
-                          version above can be checked rather than trusted. */}
-                        <small className="raw">{row.raw}</small>
-                      </td>
-                      <td>{row.category}</td>
-                      <td className={`num ${row.direction === 'in' ? 'in' : ''}`}>
-                        {row.direction === 'in' ? '+' : ''}
-                        <Money amount={row.amount} currency={currency} />
-                      </td>
-                    </tr>
-                  ))}
+                  {groups
+                    ? groups.map((g) => (
+                        <Fragment key={g.key}>
+                          <tr className="scan-group">
+                            <td colSpan={3}>
+                              <input
+                                type="checkbox"
+                                className="scan-pick"
+                                checked={g.rows.every(isPicked)}
+                                ref={(box) => {
+                                  // Part of a group picked shows as neither.
+                                  if (box) box.indeterminate = !g.rows.every(isPicked) && g.rows.some(isPicked);
+                                }}
+                                onChange={() => pickMany(g.rows, !g.rows.every(isPicked))}
+                                aria-label={`Select every line under ${g.label}`}
+                              />
+                              <b>{g.label}</b>
+                              <small>
+                                {g.rows.length} line{g.rows.length === 1 ? '' : 's'}
+                              </small>
+                            </td>
+                            <td className="num">
+                              {g.out > 0 || g.in === 0 ? <Money amount={g.out} currency={currency} /> : null}
+                              {g.in > 0 ? (
+                                <span className="in">
+                                  {g.out > 0 ? ' · ' : ''}+<Money amount={g.in} currency={currency} />
+                                </span>
+                              ) : null}
+                            </td>
+                          </tr>
+                          {g.rows.map((row, i) => lineRow(row, `${g.key}-${i}`))}
+                        </Fragment>
+                      ))
+                    : shown.map((row, i) => lineRow(row, i))}
                   {shown.length === 0 && (
                     <tr>
                       <td className="muted" colSpan={4}>
@@ -1119,6 +1282,44 @@ export default function StatementReport({
                 </tbody>
               </table>
             </div>
+
+            {/* What the picked lines come to. Held at the bottom of the view
+                while there is a pick, so the total stays in sight as more are
+                added further down. */}
+            {pickedSum ? (
+              <div className="scan-picked-bar" role="status" aria-live="polite">
+                <span className="scan-picked-what">
+                  <b>
+                    {pickedSum.count} line{pickedSum.count === 1 ? '' : 's'} selected
+                  </b>
+                  {pickedSum.hidden > 0 ? (
+                    <small>
+                      {pickedSum.hidden} not shown by the filter
+                    </small>
+                  ) : null}
+                </span>
+                <span className="scan-picked-sum">
+                  {pickedSum.out > 0 || pickedSum.in === 0 ? (
+                    <Money amount={pickedSum.out} currency={currency} />
+                  ) : null}
+                  {pickedSum.in > 0 ? (
+                    <span className="in">
+                      {pickedSum.out > 0 ? ' · ' : ''}+<Money amount={pickedSum.in} currency={currency} />
+                    </span>
+                  ) : null}
+                </span>
+                <span className="scan-picked-actions">
+                  {shown.some((row) => !isPicked(row)) ? (
+                    <button className="link" onClick={() => pickMany(shown, true)}>
+                      Select all {shown.length} shown
+                    </button>
+                  ) : null}
+                  <button className="link" onClick={() => setPicked(new Set())}>
+                    Clear
+                  </button>
+                </span>
+              </div>
+            ) : null}
 
             {/* The list is short by the same parts every figure above is short
               by, and the table is where somebody goes to check a figure they

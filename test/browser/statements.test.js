@@ -1000,6 +1000,76 @@ const check = (name, ok, detail = '') => {
   // A heading has to look pressable before it is pressed.
   check('every heading shows it can be sorted',
     (await page.locator('.scan-rows th .scan-sort-mark').count()) === 4);
+
+  // --- grouping, with each group's total ------------------------------------
+  const num = (t) => Number(String(t).replace(/[^\d.]/g, '')) || 0;
+  // Every group heading, with the lines under it and what they add up to.
+  const readGroups = () =>
+    page.evaluate(() => {
+      const out = [];
+      let current = null;
+      for (const tr of document.querySelectorAll('.scan-rows tbody tr')) {
+        if (tr.classList.contains('scan-group')) {
+          current = { label: tr.querySelector('b').textContent, total: tr.querySelector('td.num').textContent, count: tr.querySelector('small').textContent, rows: [] };
+          out.push(current);
+        } else if (current) {
+          const amount = tr.querySelector('td.num');
+          current.rows.push({ when: tr.querySelector('td.when').textContent, merchant: tr.querySelector('td:nth-child(2) b').textContent, amount: amount.textContent, in: amount.classList.contains('in') });
+        }
+      }
+      return out;
+    });
+  await page.click('.scan-group-by button:has-text("Merchant")');
+  const byMerchant = await readGroups();
+  check('lines can be grouped by merchant',
+    byMerchant.length > 0 && byMerchant.length < (await page.locator('.scan-rows tbody tr:not(.scan-group)').count()),
+    `${byMerchant.length} groups`);
+  check('each group holds one merchant',
+    byMerchant.every((g) => g.rows.every((r) => r.merchant.trim().toLowerCase() === g.label.trim().toLowerCase())),
+    byMerchant.map((g) => `${g.label}:${g.rows.length}`).join(' '));
+  check('and says how many lines it holds',
+    byMerchant.every((g) => num(g.count) === g.rows.length));
+  check('and what they come to',
+    byMerchant.every((g) => {
+      const spent = g.rows.filter((r) => !r.in).reduce((t, r) => t + num(r.amount), 0);
+      return spent === 0 || Math.abs(num(g.total.split('·')[0]) - spent) < 0.01;
+    }),
+    byMerchant.slice(0, 3).map((g) => `${g.label} ${g.total}`).join(' | '));
+  const repeated = byMerchant.find((g) => g.label.includes('DUB4471') || g.rows.length > 1);
+  check('a merchant seen twice is one group', Boolean(repeated), repeated ? `${repeated.label} ×${repeated.rows.length}` : 'none');
+
+  await page.click('.scan-group-by button:has-text("Date")');
+  const byDate = await readGroups();
+  check('or by date',
+    byDate.length > 0 && byDate.every((g) => g.rows.every((r) => r.when.includes(g.label))),
+    byDate.slice(0, 3).map((g) => `${g.label}:${g.rows.length}`).join(' '));
+
+  // --- picking lines, and what they come to ---------------------------------
+  const lines = page.locator('.scan-rows tbody tr:not(.scan-group)');
+  const firstTwo = [await lines.nth(0).locator('td.num').textContent(), await lines.nth(1).locator('td.num').textContent()];
+  await lines.nth(0).locator('td:nth-child(2)').click();
+  await lines.nth(1).locator('td:nth-child(2)').click();
+  await page.waitForSelector('.scan-picked-bar', { timeout: 5000 });
+  check('pressing lines picks them',
+    (await page.locator('.scan-rows tr.picked').count()) === 2 &&
+      (await page.locator('.scan-picked-bar').textContent()).includes('2 lines selected'),
+    await page.locator('.scan-picked-bar').textContent());
+  const pickedIn = firstTwo.filter((t) => t.includes('+')).reduce((t, x) => t + num(x), 0);
+  const pickedOut = firstTwo.filter((t) => !t.includes('+')).reduce((t, x) => t + num(x), 0);
+  const barSum = await page.locator('.scan-picked-sum').textContent();
+  check('and the bar shows what they come to',
+    (pickedOut === 0 || barSum.includes(pickedOut.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','))) &&
+      (pickedIn === 0 || barSum.includes('+')),
+    `${barSum} for ${firstTwo.join(' + ')}`);
+  await page.locator('.scan-rows tr.scan-group').first().locator('input.scan-pick').check();
+  const firstGroup = (await readGroups())[0];
+  check('a group’s box picks every line under it',
+    (await page.locator('.scan-rows tbody tr.picked').count()) >= firstGroup.rows.length);
+  await page.click('.scan-picked-bar button:has-text("Clear")');
+  check('and clearing lets them all go',
+    (await page.locator('.scan-picked-bar').count()) === 0 && (await page.locator('.scan-rows tr.picked').count()) === 0);
+  await page.click('.scan-group-by button:has-text("None")');
+  check('and no grouping is a plain list again', (await page.locator('.scan-rows tr.scan-group').count()) === 0);
   // Filters and a search, because a hundred and fifteen lines is not a list
   // you read — it is one you look things up in.
   await page.click('#lines .scan-chip:has-text("In")');
