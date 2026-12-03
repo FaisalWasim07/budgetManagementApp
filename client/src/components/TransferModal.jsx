@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import Modal from './Modal';
-import { createTransfer } from '../api/transactions';
+import { createTransfer, listTransactions } from '../api/transactions';
 import { listSubscriptions } from '../api/subscriptions';
 import { useLive } from '../utils/live';
 import { useToast } from '../utils/toast';
 import { isRunning, perMonth } from '../utils/recurring';
 import { Money, useDisplay } from '../utils/display';
 import { formatNumber } from '../utils/currency';
+import { shiftMonth } from '../utils/month';
 import { Exchange, Plus, Trash } from './icons';
 
 // Both accounts carry their own rate into the household's primary currency, so
@@ -27,6 +28,53 @@ export function convertBetween(amount, from, to) {
 // 8999.999999999998 and the total refuses to match the balance it plainly fits.
 const round2 = (n) => Math.round(n * 100) / 100;
 
+// Last month's moves, so a month-end allocation that repeats — salary out to
+// savings and bills, different amounts each time — starts filled in rather
+// than from blank. Out of each account: where it went and how much, a
+// transfer's two legs paired by their shared id and summed per destination.
+// Only accounts still on offer count. Same cache key as Home and Activity use
+// for that month, so it is usually already loaded.
+export function useLastMonthMoves(month, accounts) {
+  const lastMonth = shiftMonth(month, -1);
+  const lastMonthName = useMemo(() => {
+    const [y, m] = lastMonth.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(undefined, { month: 'long', timeZone: 'UTC' });
+  }, [lastMonth]);
+  const { data: entries } = useLive(`transactions:${lastMonth}`, () => listTransactions({ month: lastMonth }));
+  const lastMoves = useMemo(() => {
+    const list = entries ?? [];
+    const offered = new Set(accounts.map((a) => a.id));
+    const arrivals = new Map(
+      list.filter((e) => e.kind === 'transfer_in' && e.transfer_id).map((e) => [e.transfer_id, e])
+    );
+    const bySource = new Map();
+    for (const out of list) {
+      if (out.kind !== 'transfer_out' || !out.transfer_id) continue;
+      const arrived = arrivals.get(out.transfer_id);
+      if (!arrived || !offered.has(out.account_id) || !offered.has(arrived.account_id)) continue;
+      if (!bySource.has(out.account_id)) bySource.set(out.account_id, new Map());
+      const dests = bySource.get(out.account_id);
+      const held = dests.get(arrived.account_id) ?? { toId: arrived.account_id, amount: 0 };
+      held.amount = round2(held.amount + out.amount);
+      dests.set(arrived.account_id, held);
+    }
+    return new Map(
+      [...bySource.entries()].map(([sourceId, dests]) => [
+        sourceId,
+        [...dests.values()].sort((a, b) => b.amount - a.amount),
+      ])
+    );
+  }, [entries, accounts]);
+  return { lastMonth, lastMonthName, lastMoves };
+}
+
+// The source whose moves to offer: the one picked when it moved money last
+// month, otherwise whichever account moved money to the most places.
+export function pickRepeatSource(lastMoves, fromId) {
+  if (lastMoves.has(Number(fromId))) return Number(fromId);
+  return [...lastMoves.entries()].sort((a, b) => b[1].length - a[1].length)[0]?.[0] ?? null;
+}
+
 let nextKey = 1;
 const blankRow = (toId = '') => ({ key: nextKey++, toId: String(toId), amount: '', toAmount: '', own: false });
 
@@ -37,7 +85,7 @@ const blankRow = (toId = '') => ({ key: nextKey++, toId: String(toId), amount: '
 // savings, some put aside, some left where it is. Doing that as four separate
 // trips through this dialog meant re-picking the source four times and adding
 // the total up in your head to know whether it fitted.
-export default function TransferModal({ accounts, month, onClose, onSaved }) {
+export default function TransferModal({ accounts, month, onClose, onSaved, repeatOnOpen = false }) {
   const [fromId, setFromId] = useState(accounts[0]?.id ?? '');
   const [rows, setRows] = useState(() => [blankRow(accounts[1]?.id ?? '')]);
   // What the shares are shares *of*. Nothing here is sent or stored — it only
@@ -58,6 +106,32 @@ export default function TransferModal({ accounts, month, onClose, onSaved }) {
   const { data: subscriptions } = useLive(`subscriptions:${month}`, () =>
     listSubscriptions(month)
   );
+
+  const { lastMonthName, lastMoves } = useLastMonthMoves(month, accounts);
+  // What to offer: last month's moves out of the account picked, or — when it
+  // had none — out of whichever account moved money to the most places.
+  const repeatSource = pickRepeatSource(lastMoves, fromId);
+  const repeatMoves = repeatSource ? lastMoves.get(repeatSource) : null;
+  const [repeated, setRepeated] = useState(false);
+
+  // Fills the form with last month's moves: the same source, the same
+  // destinations, the same amounts to start from. The amounts are the point
+  // of checking, so it says it did this and leaves them editable.
+  const repeatLastMonth = () => {
+    if (!repeatMoves) return;
+    if (repeatSource !== Number(fromId)) setFromId(repeatSource);
+    setMode('amount');
+    setRows(repeatMoves.map((m) => ({ ...blankRow(m.toId), amount: String(m.amount) })));
+    setRepeated(true);
+  };
+
+  // Opened from the Moved popup's "Same as last month": filled in as soon as
+  // last month's moves have loaded.
+  useEffect(() => {
+    if (repeatOnOpen && repeatMoves && !repeated) repeatLastMonth();
+    // Once, when they arrive; repeatLastMonth reads the same values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repeatOnOpen, repeatMoves, repeated]);
 
   const from = useMemo(() => accounts.find((a) => a.id === Number(fromId)), [accounts, fromId]);
   const others = useMemo(
@@ -260,6 +334,33 @@ export default function TransferModal({ accounts, month, onClose, onSaved }) {
             </span>
           )}
         </label>
+
+        {/* Last month's allocation, one press from filled in. */}
+        {repeatMoves && !repeated && (
+          <button type="button" className="repeat-last" onClick={repeatLastMonth}>
+            <span className="repeat-last-what">
+              <b>Same as {lastMonthName}</b>
+              <small>
+                {repeatSource !== Number(fromId)
+                  ? `From ${accounts.find((a) => a.id === repeatSource)?.name}: `
+                  : ''}
+                {repeatMoves
+                  .map((m) => {
+                    const to = accounts.find((a) => a.id === m.toId);
+                    const src = accounts.find((a) => a.id === repeatSource);
+                    return `${to?.name} ${money(m.amount, src?.currency, { compact: true })}`;
+                  })
+                  .join(' · ')}
+              </small>
+            </span>
+            <span className="repeat-last-go">Fill in</span>
+          </button>
+        )}
+        {repeated && (
+          <p className="muted repeat-note">
+            Filled in from {lastMonthName}. Change any amount before moving.
+          </p>
+        )}
 
         {/* Shown against, not sent: this only decides what the shares below are
             measured against, and it is gone when the dialog closes. */}

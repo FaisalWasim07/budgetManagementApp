@@ -694,7 +694,7 @@ export default function App({ user, onSignedOut, onUserChange }) {
           // happened to refresh. refreshAll reruns every mounted source,
           // `load` included.
           onSaved={refreshAll}
-          onMove={() => setShowTransfer(true)}
+          onMove={(options) => setShowTransfer(options?.repeat ? 'repeat' : true)}
         />
       )}
 
@@ -702,6 +702,7 @@ export default function App({ user, onSignedOut, onUserChange }) {
         <TransferModal
           accounts={accounts}
           month={month}
+          repeatOnOpen={showTransfer === 'repeat'}
           onClose={() => setShowTransfer(false)}
           onSaved={refreshAll}
         />

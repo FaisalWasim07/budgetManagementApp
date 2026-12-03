@@ -1165,6 +1165,53 @@ const stamp = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e3)}`;
   // next block adds an account, which is done from Home.
   await go('Home');
 
+  // --- the same as last month --------------------------------------------
+  // A month-end allocation repeats with different amounts. Last month's moves
+  // out of an account are offered as one press that fills the form in.
+  const lastMonthKey = (() => {
+    const d = new Date();
+    const m = new Date(Date.UTC(d.getFullYear(), d.getMonth() - 1, 1));
+    return `${m.getUTCFullYear()}-${String(m.getUTCMonth() + 1).padStart(2, '0')}`;
+  })();
+  const seeded = await page.evaluate(async ([from, household, to, month]) => {
+    const res = await fetch('/api/transactions/transfer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Household-Id': household },
+      body: JSON.stringify({ from_account_id: from, month, description: 'Last month', to: [{ account_id: Number(to), amount: 50 }] }),
+    });
+    return res.status;
+  }, [mainAccountId, hh, destinations[0], lastMonthKey]);
+  check('a move can be recorded in last month', seeded === 201, String(seeded));
+  await openTransfer(page);
+  await page.waitForSelector('.modal .repeat-last', { timeout: 10000 });
+  const offer = await page.locator('.modal .repeat-last').textContent();
+  check('Move money offers last month’s moves', /Same as/.test(offer) && offer.includes('50'), offer);
+  await page.click('.modal .repeat-last');
+  await page.waitForTimeout(400);
+  check('pressing it fills in where the money came from',
+    Number(await page.locator('.modal select').nth(0).inputValue()) === mainAccountId,
+    await page.locator('.modal select').nth(0).inputValue());
+  check('and where it went, with last month’s amount to start from',
+    (await page.locator('.split-row').count()) === 1 &&
+      (await page.locator('.split-row select').first().inputValue()) === String(destinations[0]) &&
+      (await page.locator('.split-row .split-amount').first().inputValue()) === '50',
+    `${await page.locator('.split-row').count()} rows`);
+  check('and says it did, so the amounts get checked',
+    /Filled in from/.test(await page.locator('.modal .repeat-note').textContent()));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  // The same offer sits in the Moved popup, where most moves start, and opens
+  // the full dialog already filled in.
+  await openEntry(page, 'Moved');
+  await page.waitForSelector('.sheet .move-repeat', { timeout: 10000 });
+  check('the Moved popup offers it too', /Same as/.test(await page.locator('.sheet .move-repeat').textContent()));
+  await page.click('.sheet .move-repeat');
+  await page.waitForSelector('.modal .repeat-note', { timeout: 10000 });
+  check('and opens Move money already filled in',
+    (await page.locator('.split-row .split-amount').first().inputValue()) === '50');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+
   // --- savings to savings is not saving -------------------------------------
   // Adding up only what arrives counted this as money saved, because the
   // destination reported it arriving and nothing reported it leaving.

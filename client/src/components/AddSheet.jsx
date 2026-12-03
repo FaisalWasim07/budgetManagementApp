@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createTransaction, createTransfer } from '../api/transactions';
 import CategoryPicker from './CategoryPicker';
-import { convertBetween } from './TransferModal';
+import { convertBetween, pickRepeatSource, useLastMonthMoves } from './TransferModal';
 import { ArrowDown, ArrowUp, Cross, Exchange, Swap } from './icons';
 import { useScrollLock } from '../utils/scrollLock';
 import { useToast } from '../utils/toast';
@@ -146,6 +146,9 @@ export default function AddSheet({
 
   const account = accounts.find((a) => a.id === Number(accountId)) ?? accounts[0];
   const moving = kind === MOVE;
+  const { lastMonthName, lastMoves } = useLastMonthMoves(month, accounts ?? []);
+  const repeatSource = pickRepeatSource(lastMoves, accountId);
+  const repeatMoves = repeatSource ? lastMoves.get(repeatSource) : null;
   const others = accounts.filter((a) => a.id !== account?.id);
   // Savings first as the place money goes, since that is where most moves go.
   const defaultTo = (others.find((a) => a.type === 'savings') ?? others[0])?.id;
@@ -426,6 +429,31 @@ export default function AddSheet({
         </label>
 
         {error && <div className="error-text" style={{ marginTop: 12 }}>{error}</div>}
+
+        {/* Last month's moves out of one account, offered as one press: it
+            opens the full dialog with them filled in, since a month-end
+            allocation is usually more than one account. */}
+        {moving && repeatMoves && (
+          <button
+            type="button"
+            className="move-split move-repeat"
+            onClick={() => {
+              onClose();
+              onMove({ repeat: true });
+            }}
+          >
+            <Exchange />
+            <span>
+              Same as {lastMonthName}
+              <small>
+                {repeatMoves
+                  .map((m) => accounts.find((a) => a.id === m.toId)?.name)
+                  .filter(Boolean)
+                  .join(', ')}
+              </small>
+            </span>
+          </button>
+        )}
 
         {/* One account at a time here. Several at once, or by share of a
             salary, is the full dialog. */}

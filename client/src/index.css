@@ -8458,3 +8458,62 @@ summary.set-top > svg {
     animation-duration: 2.4s;
   }
 }
+
+/* Last month's moves, offered as one press at the top of Move money. */
+.repeat-last {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px dashed color-mix(in srgb, var(--brand) 45%, var(--line));
+  border-radius: var(--r-row, 14px);
+  background: color-mix(in srgb, var(--brand) 6%, var(--surface));
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.repeat-last:hover {
+  background: color-mix(in srgb, var(--brand) 11%, var(--surface));
+}
+.repeat-last-what {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.repeat-last-what b {
+  font-size: 0.92rem;
+  font-weight: 620;
+}
+.repeat-last-what small {
+  font-size: 0.8rem;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.repeat-last-go {
+  flex: none;
+  font-size: 0.84rem;
+  font-weight: 620;
+  color: var(--brand-deep);
+}
+.repeat-note {
+  margin: -4px 0 0;
+  font-size: 0.82rem;
+}
+
+.move-repeat span {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  min-width: 0;
+}
+.move-repeat small {
+  font-size: 0.76rem;
+  color: var(--ink-3);
+  font-weight: 450;
+  overflow-wrap: anywhere;
+}
