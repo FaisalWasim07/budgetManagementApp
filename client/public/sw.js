@@ -9,6 +9,44 @@
 // thing and the phone is lying about it. Every request goes to the network,
 // exactly as it did before this file existed.
 
+// The one exception, and it is not a cache of the app: a statement shared to
+// bayt from another app (Share → bayt, on an Android phone where bayt is
+// installed). The share arrives here as a form post. The file is held in
+// on-device storage under one fixed name just long enough for the page this
+// redirects to to pick it up, which it then deletes. It never goes to the
+// server — the scanner reads it in the browser, as it reads any file.
+const SHARE_PATH = '/share-statement';
+const SHARE_STORE = 'bayt-shared';
+const SHARED_FILE = '/shared-statement';
+
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'POST' || url.pathname !== SHARE_PATH) return;
+  event.respondWith(
+    (async () => {
+      try {
+        const form = await event.request.formData();
+        const file = form.getAll('statement').find((f) => f && typeof f !== 'string');
+        if (file) {
+          const store = await caches.open(SHARE_STORE);
+          await store.put(
+            SHARED_FILE,
+            new Response(file, {
+              headers: {
+                'Content-Type': file.type || 'application/octet-stream',
+                'X-File-Name': encodeURIComponent(file.name || 'Shared statement'),
+              },
+            }),
+          );
+        }
+        return Response.redirect(file ? '/?shared=statement' : '/?shared=none', 303);
+      } catch {
+        return Response.redirect('/?shared=none', 303);
+      }
+    })(),
+  );
+});
+
 // Take over straight away rather than waiting for every tab to close. There is
 // only ever one of these and it has no cached state to migrate.
 self.addEventListener('install', () => self.skipWaiting());

@@ -262,6 +262,45 @@ const check = (name, ok, detail = '') => {
     /save it as \.xlsx/.test(await page.locator('.modal.scanner .error-text').textContent()),
     await page.locator('.modal.scanner .error-text').textContent());
 
+  // --- shared to bayt from another app --------------------------------------
+  // Share → bayt posts the file to the service worker, which holds it on the
+  // phone and opens bayt with ?shared=statement. A browser cannot be made to
+  // share into an app, so the worker's half is done here by hand: the file is
+  // put where the worker puts it, and bayt is opened the way it opens it.
+  const manifest = await page.evaluate(async () => (await fetch('/manifest.webmanifest')).json());
+  check('bayt offers itself as somewhere to share a statement',
+    manifest.share_target?.action === '/share-statement' &&
+      manifest.share_target.params.files[0].accept.includes('application/pdf'),
+    JSON.stringify(manifest.share_target ?? null).slice(0, 120));
+  await close();
+  await page.evaluate(async (b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const store = await caches.open('bayt-shared');
+    await store.put('/shared-statement', new Response(new Blob([bytes], { type: 'application/pdf' }), {
+      headers: { 'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent('statement-plain.pdf') },
+    }));
+  }, pdfB64);
+  await page.goto(`${URL}/?shared=statement`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('.modal.scanner .scan-hidden', { timeout: 20000 });
+  check('a shared statement opens straight into the scanner, already read',
+    (await page.locator('.scan-preview').first().textContent()).includes('CARREFOUR MALL OF EMIRATES'));
+  check('on the Statements page',
+    (await page.locator('.side-nav button.active:has-text("Statements")').count()) === 1);
+  check('and the address is tidied, so a reload does not open it again',
+    !page.url().includes('shared='), page.url());
+  check('and nothing is left behind on the phone',
+    (await page.evaluate(async () => !(await (await caches.open('bayt-shared')).match('/shared-statement')))));
+  await close();
+
+  // A share that arrived without its file: bayt had not been opened since it
+  // was installed, so nothing was there to catch it, and the server sent it on.
+  await page.goto(`${URL}/?shared=none`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(600);
+  check('a share that did not come through says so, and how to carry on',
+    /did not come through/.test(await page.locator('body').textContent()));
+  check('from the Statements page, where the scanner is',
+    (await page.locator('.side-nav button.active:has-text("Statements")').count()) === 1);
+
   // --- a locked one -------------------------------------------------------
   await close();
   await open('statement-locked.pdf');

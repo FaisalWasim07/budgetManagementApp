@@ -18,6 +18,10 @@
       "destination": "/api/index"
     },
     {
+      "source": "/share-statement",
+      "destination": "/api/index"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }

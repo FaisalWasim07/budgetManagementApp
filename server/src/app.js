@@ -40,6 +40,13 @@ if (process.env.TRUST_PROXY === 'true' || process.env.VERCEL) app.set('trust pro
 // API isn't wired up at all" (nothing answers, or the host's own 404) from
 // "the API is running but can't reach the database". Deliberately says nothing
 // beyond that — the reason for a failure goes to the logs, not to the caller.
+// A statement shared to bayt from another app is a form post to this path. The
+// service worker normally answers it on the phone and the file never comes
+// here; it reaches the server only when the worker was not yet in control (bayt
+// installed but not opened since). The file is not read — statements are only
+// ever read in the browser — and bayt is opened with a note to share again.
+app.post('/share-statement', (req, res) => res.redirect(303, '/?shared=none'));
+
 app.get('/api/health', async (req, res) => {
   try {
     await db.get('SELECT 1 AS ok');

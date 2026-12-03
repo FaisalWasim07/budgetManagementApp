@@ -3,6 +3,8 @@ import Dashboard from './pages/Dashboard';
 import Stats from './pages/Stats';
 import Recurring from './pages/Recurring';
 import Statements from './pages/Statements';
+import { takeSharedFile } from './utils/sharedFile';
+import { useToast } from './utils/toast';
 import Activity from './pages/Activity';
 import Account from './pages/Account';
 import HouseholdSetup from './pages/HouseholdSetup';
@@ -259,6 +261,24 @@ export default function App({ user, onSignedOut, onUserChange }) {
     setAccountId(null);
     setPage(key);
   };
+
+  // A statement shared to bayt from another app opens Statements with the
+  // scanner already reading it. See utils/sharedFile.js.
+  const [sharedFile, setSharedFile] = useState(null);
+  const { show: showToast } = useToast();
+  useEffect(() => {
+    takeSharedFile().then((shared) => {
+      if (!shared) return;
+      setAccountId(null);
+      setPage('statements');
+      if (shared.file) setSharedFile(shared.file);
+      // The share reached bayt but its file did not: bayt had not been opened
+      // since it was installed, so nothing on the phone was there to catch it.
+      else showToast('That share did not come through. Share it again, or choose the file in the scanner.');
+    });
+    // Once per load; the toast function is stable for the app's life.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Pages that fill the toolbar slot with their own primary action: a second
   // generic "+ Add" beside it would be two add buttons in one row.
@@ -609,7 +629,13 @@ export default function App({ user, onSignedOut, onUserChange }) {
             printed for, so its amounts can be read in that account's own
             currency. */}
         {page === 'statements' && (
-          <Statements phone={phone} readOnly={readOnly} accounts={accounts} />
+          <Statements
+            phone={phone}
+            readOnly={readOnly}
+            accounts={accounts}
+            sharedFile={sharedFile}
+            onSharedTaken={() => setSharedFile(null)}
+          />
         )}
           </main>
         </div>

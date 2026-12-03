@@ -302,7 +302,7 @@ function keptName(statement) {
 // it before it is pressed rather than discovered in the list afterwards.
 function keptNote(clash, onReplace, busy) {
   if (!clash) return null;
-  const when = (s) => (s.keptAt ? `, kept ${new Date(s.keptAt).toLocaleDateString()}` : '');
+  const when = (s) => (s.keptAt ? ` (on ${new Date(s.keptAt).toLocaleDateString()})` : '');
   if (clash.overlaps.length) {
     const names = clash.overlaps.map((s) => `${keptName(s)}${when(s)}`).join('; ');
     const one = clash.overlaps.length === 1;
@@ -326,7 +326,7 @@ function keptNote(clash, onReplace, busy) {
   );
 }
 
-export default function StatementScanner({ onClose, accounts = [], onKept }) {
+export default function StatementScanner({ onClose, accounts = [], onKept, initialFile = null }) {
   const [file, setFile] = useState(null);
   const [bytes, setBytes] = useState(null);
   const [password, setPassword] = useState('');
@@ -622,6 +622,7 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
 
   const pick = (e) => take(e.target.files?.[0]);
 
+
   // A third way in: pasting. Copy the statement in Finder or Explorer, or the
   // attachment in a mail app, and paste anywhere in the dialog while it is
   // waiting for a file. Text pasted on its own — rows copied out of a
@@ -635,6 +636,15 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
   const fileInputId = useId();
   const takeRef = useRef(take);
   takeRef.current = take;
+
+  // Opened with a file already chosen — a statement shared to bayt from
+  // another app — it is read straight away, as if it had been dropped here.
+  const startedWith = useRef(null);
+  useEffect(() => {
+    if (!initialFile || startedWith.current === initialFile) return;
+    startedWith.current = initialFile;
+    takeRef.current(initialFile);
+  }, [initialFile]);
   const waiting = !file && !result && !locked && !reading && !report;
   useEffect(() => {
     if (!waiting || busy) return undefined;

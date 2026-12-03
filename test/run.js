@@ -44,6 +44,7 @@ const SUITES = [
   'api/description.test.js',
   'api/category-list.test.js',
   'api/merchant-key.test.js',
+  'api/share.test.js',
 ];
 
 if (!process.env.TEST_DATABASE_URL) {

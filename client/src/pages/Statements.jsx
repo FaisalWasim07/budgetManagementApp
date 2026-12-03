@@ -161,10 +161,19 @@ const LINE_FILTERS = [
 // week or so; a hundred and fifteen is what the table is for.
 const LINES_ON_PAGE = 8;
 
-export default function Statements({ phone, readOnly, accounts = [] }) {
+export default function Statements({ phone, readOnly, accounts = [], sharedFile = null, onSharedTaken }) {
   const [kept, setKept] = useState(null);
   const [error, setError] = useState(null);
   const [scanning, setScanning] = useState(false);
+  // A file shared to bayt from another app, handed to the scanner as it opens.
+  const [startFile, setStartFile] = useState(null);
+  useEffect(() => {
+    if (!sharedFile) return;
+    onSharedTaken?.();
+    if (readOnly) return;
+    setStartFile(sharedFile);
+    setScanning(true);
+  }, [sharedFile, readOnly, onSharedTaken]);
   // The statement the page is about. Null means the newest, which is what
   // somebody opening this page wants without choosing anything first.
   const [selectedId, setSelectedId] = useState(null);
@@ -416,8 +425,12 @@ export default function Statements({ phone, readOnly, accounts = [] }) {
       {scanning && (
         <Suspense fallback={null}>
           <StatementScanner
-            onClose={() => setScanning(false)}
+            onClose={() => {
+              setScanning(false);
+              setStartFile(null);
+            }}
             accounts={accounts}
+            initialFile={startFile}
             // Keeping one is the only thing in that dialog this page can see
             // the result of, so the page fills in without waiting for the
             // dialog to close.
