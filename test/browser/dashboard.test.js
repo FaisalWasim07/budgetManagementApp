@@ -937,6 +937,11 @@ const stamp = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e3)}`;
     (await arriving.inputValue()) === '70000',
     await arriving.inputValue(),
   );
+  // And says how that compares: 70,000 for 1,200 is 58.33 a dirham against
+  // the 76.34 the app has, which is about 24% under. The app's rate here is
+  // one typed in Settings, and it is called that rather than the market.
+  const against = (await page.locator('.modal .rate-got-now').textContent().catch(() => '')) || '';
+  check('it says how the rate typed compares, and by how much', /2[34]% below your set rate/.test(against) && /less than at/.test(against), against);
 
   // --- one source, several destinations -----------------------------------
   // The reason the total is computed here and not just on the server: four
@@ -1206,6 +1211,10 @@ const stamp = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e3)}`;
     `${await page.locator('.split-row').count()} rows`);
   check('and says it did, so the amounts get checked',
     /Filled in from/.test(await page.locator('.modal .repeat-note').textContent()));
+  // Last month's move was 50 dirhams for 3,800 rupees, and it is listed under
+  // the arriving amount as the rate actually got.
+  const past = (await page.locator('.modal .rate-got-past').textContent().catch(() => '')) || '';
+  check('the rates got before are listed under the arriving amount', /Your last rates/i.test(past) && past.includes('1 AED = 76'), past);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   // The same offer sits in the Moved popup, where most moves start, and opens

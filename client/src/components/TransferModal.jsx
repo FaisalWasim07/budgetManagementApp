@@ -6,9 +6,9 @@ import { useLive } from '../utils/live';
 import { useToast } from '../utils/toast';
 import { isRunning, perMonth } from '../utils/recurring';
 import { Money, useDisplay } from '../utils/display';
-import { formatNumber } from '../utils/currency';
 import { shiftMonth } from '../utils/month';
 import { Exchange, Plus, Trash } from './icons';
+import RateGot, { rateText } from './RateGot';
 
 // Both accounts carry their own rate into the household's primary currency, so
 // going from one to the other is just via that: AED per PKR divided by AED per
@@ -23,6 +23,18 @@ export function convertBetween(amount, from, to) {
   // an estimate carrying two decimals looks more certain than it is.
   return converted >= 1000 ? Math.round(converted) : Math.round(converted * 100) / 100;
 }
+
+// The market rate itself, unrounded: units of `to` per one `from`. What a
+// rate the bank gave is measured against.
+export function marketRate(from, to) {
+  const fromRate = from?.rate?.rate;
+  const toRate = to?.rate?.rate;
+  return fromRate > 0 && toRate > 0 ? fromRate / toRate : null;
+}
+
+// Whether that rate leans on one typed in Settings rather than fetched.
+export const rateIsTyped = (from, to) =>
+  from?.rate?.source === 'manual' || to?.rate?.source === 'manual';
 
 // Rounded to cents on the way out of a percentage, or 30% of 30,000 arrives as
 // 8999.999999999998 and the total refuses to match the balance it plainly fits.
@@ -521,15 +533,25 @@ export default function TransferModal({ accounts, month, onClose, onSaved, repea
                     {Number(row.amount) > 0 && Number(row.toAmount) > 0 && (
                       <>
                         {' '}
-                        1 {from.currency} ={' '}
                         <strong>
-                          {formatNumber(Number(row.toAmount) / Number(row.amount))} {to.currency}
+                          {rateText(Number(row.toAmount) / Number(row.amount), from.currency, to.currency)}
                         </strong>
                         .
                       </>
                     )}
                   </span>
                 </label>
+              )}
+              {crossCurrency && (
+                <RateGot
+                  from={from.currency}
+                  to={to.currency}
+                  sent={Number(row.amount)}
+                  arrived={Number(row.toAmount)}
+                  market={marketRate(from, to)}
+                  typedRate={rateIsTyped(from, to)}
+                  own={row.own}
+                />
               )}
             </div>
           ))}

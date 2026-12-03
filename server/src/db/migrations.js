@@ -206,6 +206,14 @@ async function run() {
     notes.push('transactions now record who added them');
   }
 
+  // The market rate at the time of a move between currencies, kept on the
+  // arriving leg so the rate the bank gave can be judged against it later.
+  // Moves made before this have none, and the month's recorded rate stands in.
+  if ((await tableExists('transactions')) && !(await columnExists('transactions', 'market_rate'))) {
+    await db.exec('ALTER TABLE transactions ADD COLUMN market_rate double precision');
+    notes.push('moves between currencies remember the market rate');
+  }
+
   // settings used to be keyed by `key` alone. Once it is per-household the
   // primary key has to include the household, or two households cannot each
   // have their own primary currency.

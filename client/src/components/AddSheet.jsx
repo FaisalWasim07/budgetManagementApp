@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createTransaction, createTransfer } from '../api/transactions';
 import CategoryPicker from './CategoryPicker';
-import { convertBetween, pickRepeatSource, useLastMonthMoves } from './TransferModal';
+import { convertBetween, marketRate, pickRepeatSource, rateIsTyped, useLastMonthMoves } from './TransferModal';
+import RateGot from './RateGot';
 import { ArrowDown, ArrowUp, Cross, Exchange, Swap } from './icons';
 import { useScrollLock } from '../utils/scrollLock';
 import { useToast } from '../utils/toast';
@@ -392,6 +393,17 @@ export default function AddSheet({
                     : 'At today’s rate. Change it to what your bank gave you.'}
                 </span>
               </label>
+            )}
+            {crossCurrency && (
+              <RateGot
+                from={account.currency}
+                to={to.currency}
+                sent={Number(amount)}
+                arrived={Number(arrivingValue)}
+                market={marketRate(account, to)}
+                typedRate={rateIsTyped(account, to)}
+                own={ownArriving}
+              />
             )}
           </>
         )}

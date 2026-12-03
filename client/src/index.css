@@ -8517,3 +8517,77 @@ summary.set-top > svg {
   font-weight: 450;
   overflow-wrap: anywhere;
 }
+
+/* The rate you got on a move between currencies: against the market now, and
+   the last few times the same move was made. Quiet — it is a second look under
+   the arriving amount, not a warning. */
+.rate-got {
+  margin-top: 8px;
+  display: grid;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--ink-2);
+}
+.rate-got-now {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+}
+.rate-got-now.below b {
+  color: var(--warn);
+}
+.rate-got-now.above b,
+.rate-got-now.even {
+  color: var(--pos);
+}
+.rate-got-past {
+  display: grid;
+  gap: 4px;
+}
+.rate-got-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.rate-got-past ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.rate-got-past li {
+  display: grid;
+  grid-template-columns: 4.2em 1fr auto;
+  gap: 8px;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+}
+.rate-got-past .when {
+  color: var(--ink-3);
+}
+.rate-got-past .rate {
+  color: var(--ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rate-got-past .vs {
+  color: var(--ink-3);
+  font-size: 0.78rem;
+}
+.rate-got-past .vs.below {
+  color: var(--warn);
+}
+.rate-got-past .vs.above,
+.rate-got-past .vs.even {
+  color: var(--pos);
+}
+.split-row .rate-got {
+  padding-left: 12px;
+}

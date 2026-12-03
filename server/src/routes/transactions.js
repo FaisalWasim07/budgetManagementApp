@@ -3,6 +3,8 @@ const express = require('express');
 const db = require('../db/pool');
 const summaryService = require('../services/summaryService');
 const notifyService = require('../services/notifyService');
+const exchangeRateService = require('../services/exchangeRateService');
+const settingsService = require('../services/settingsService');
 const { h } = require('../util/route');
 
 const router = express.Router();
@@ -47,6 +49,79 @@ router.get(
     res.json({
       expense: rows.filter((r) => r.kind === 'expense').map((r) => r.category),
       income: rows.filter((r) => r.kind === 'income').map((r) => r.category),
+    });
+  })
+);
+
+// The rates you actually got on moves from one currency to another, most
+// recent first, each beside the market rate at the time. A move made before
+// the market rate was kept borrows the rate the app recorded for its month,
+// and says so; a month with nothing recorded has no comparison rather than a
+// made-up one. Rates are in units of `to` per one `from`.
+const RATES_GOT_LIMIT = 6;
+router.get(
+  '/rates-got',
+  h(async (req, res) => {
+    const from = String(req.query.from || '').toUpperCase();
+    const to = String(req.query.to || '').toUpperCase();
+    if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to) || from === to) {
+      return res.status(400).json({ error: 'from and to must be two different currency codes' });
+    }
+    const rows = await db.all(
+      // The day it was entered stands for the day of the move only when it
+      // falls in the move's own month; a move filed under November and typed
+      // in on the third of December has its month and no day.
+      `SELECT o.month,
+              COALESCE(o.entry_date,
+                CASE WHEN to_char(o.created_at, 'YYYY-MM') = o.month
+                     THEN to_char(o.created_at, 'YYYY-MM-DD') END) AS date,
+              o.amount AS sent, i.amount AS arrived, i.market_rate
+         FROM transactions o
+         JOIN transactions i ON i.transfer_id = o.transfer_id AND i.kind = 'transfer_in'
+         JOIN accounts oa ON oa.id = o.account_id
+         JOIN accounts ia ON ia.id = i.account_id
+        WHERE o.kind = 'transfer_out' AND oa.household_id = ? AND ia.household_id = ?
+          AND oa.currency = ? AND ia.currency = ? AND o.amount > 0 AND i.amount > 0
+        ORDER BY o.month DESC, date DESC NULLS LAST, o.id DESC
+        LIMIT ?`,
+      [req.household.id, req.household.id, from, to, RATES_GOT_LIMIT]
+    );
+
+    const missing = [...new Set(rows.filter((r) => r.market_rate == null).map((r) => r.month))];
+    let maps = {};
+    if (missing.length) {
+      const primary = await settingsService.primaryCurrency(req.household.id);
+      maps = await exchangeRateService.getRateMaps([from, to], primary, missing, {
+        householdId: req.household.id,
+      });
+    }
+    // Only a rate that belongs to that month: a recorded one, or the live one
+    // for the month still running. Today's rate standing in for last spring's
+    // would make a comparison out of nothing.
+    const fromMonth = (month) => {
+      const map = maps[month];
+      const ok = (info) =>
+        info && info.rate > 0 && ['historical', 'live', 'same', 'cache'].includes(info.source);
+      if (!map || !ok(map[from]) || !ok(map[to])) return null;
+      return map[from].rate / map[to].rate;
+    };
+
+    res.json({
+      from,
+      to,
+      moves: rows.map((r) => {
+        const stored = r.market_rate != null;
+        const market = stored ? r.market_rate : fromMonth(r.month);
+        return {
+          date: r.date,
+          month: r.month,
+          sent: r.sent,
+          arrived: r.arrived,
+          rate: r.arrived / r.sent,
+          market,
+          marketFrom: market == null ? null : stored ? 'day' : 'month',
+        };
+      }),
     });
   })
 );
@@ -235,12 +310,33 @@ router.post(
       }
     }
 
+    // What the market said at the moment of a move between currencies, so the
+    // rate the bank gave can be judged against it later. Through the primary
+    // currency, the same way the dialog estimated it. Best effort: a rate the
+    // app cannot get, or one somebody typed in Settings, is not the market, and
+    // the move goes ahead without one.
+    const foreign = legs.filter((leg) => !leg.sameCurrency);
+    if (foreign.length) {
+      const primary = await settingsService.primaryCurrency(req.household.id);
+      const rates = await exchangeRateService.getRateMap(
+        [from.currency, ...foreign.map((leg) => leg.to.currency)],
+        primary,
+        { householdId: req.household.id }
+      );
+      const usable = (info) => (info && info.rate > 0 && info.source !== 'manual' ? info.rate : null);
+      for (const leg of foreign) {
+        const sending = usable(rates[from.currency]);
+        const receiving = usable(rates[leg.to.currency]);
+        leg.marketRate = sending && receiving ? sending / receiving : null;
+      }
+    }
+
     const rows = await db.tx(async (t) => {
-      const insert = (accountId, kind, value, transferId) =>
+      const insert = (accountId, kind, value, transferId, marketRate = null) =>
         t.get(
-          `INSERT INTO transactions (account_id, month, kind, amount, description, transfer_id, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
-          [accountId, month, kind, value, cleanDescription(description), transferId, req.user.id]
+          `INSERT INTO transactions (account_id, month, kind, amount, description, transfer_id, created_by, market_rate)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+          [accountId, month, kind, value, cleanDescription(description), transferId, req.user.id, marketRate]
         );
 
       const written = [];
@@ -250,7 +346,7 @@ router.post(
         // learn about batches.
         const transferId = crypto.randomUUID();
         written.push(await insert(fromId, 'transfer_out', leg.amount, transferId));
-        written.push(await insert(leg.to.id, 'transfer_in', leg.toAmount, transferId));
+        written.push(await insert(leg.to.id, 'transfer_in', leg.toAmount, transferId, leg.marketRate ?? null));
       }
       return written;
     });
