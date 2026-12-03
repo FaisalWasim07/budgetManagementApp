@@ -168,6 +168,45 @@ const row = (merchant, amount, extra = {}) => ({
   const steal = await other.del(`/api/statements/kept/${keptAugust.data.id}`);
   check('nor delete one', steal.status === 404, String(steal.status));
 
+  // Nor replace one: naming another household's statement as one to replace
+  // removes nothing of theirs.
+  const sneaky = await other.post('/api/statements/kept', {
+    statement: { periodStart: '2030-01-01', periodEnd: '2030-01-31' },
+    rows: [row('Somewhere', 10, { date: '2030-01-05' })],
+    replace_ids: [keptAugust.data.id],
+  });
+  const stillThere = await me.get(`/api/statements/kept/${keptAugust.data.id}`);
+  check('nor have one replaced by naming it', sneaky.status === 201 && stillThere.status === 200,
+    `${sneaky.status} / ${stillThere.status}`);
+  await other.del(`/api/statements/kept/${sneaky.data.id}`);
+
+  // --- replacing an overlapping statement ---------------------------------
+  // Dates that overlap but differ are not the same statement to the server,
+  // so they are only replaced when named: the browser offers it, and the
+  // person chooses.
+  const early = await me.post('/api/statements/kept', {
+    statement: { periodStart: '2031-03-01', periodEnd: '2031-03-31' },
+    rows: [row('Somewhere', 10, { date: '2031-03-05' })],
+  });
+  const overlapping = await me.post('/api/statements/kept', {
+    statement: { periodStart: '2031-03-15', periodEnd: '2031-04-14' },
+    rows: [row('Somewhere', 12, { date: '2031-03-20' })],
+  });
+  let listed = (await me.get('/api/statements/kept')).data.statements.filter((s) => s.periodStart.startsWith('2031'));
+  check('an overlapping statement is kept beside the first unless asked otherwise', listed.length === 2,
+    String(listed.length));
+  await me.del(`/api/statements/kept/${overlapping.data.id}`);
+  const replacing = await me.post('/api/statements/kept', {
+    statement: { periodStart: '2031-03-15', periodEnd: '2031-04-14' },
+    rows: [row('Somewhere', 12, { date: '2031-03-20' })],
+    replace_ids: [early.data.id, 'nonsense', -4],
+  });
+  listed = (await me.get('/api/statements/kept')).data.statements.filter((s) => s.periodStart.startsWith('2031'));
+  check('and replaces it when it is named',
+    replacing.status === 201 && listed.length === 1 && listed[0].periodStart === '2031-03-15',
+    JSON.stringify(listed.map((s) => [s.periodStart, s.periodEnd])));
+  await me.del(`/api/statements/kept/${replacing.data.id}`);
+
   // --- a viewer may read but not keep -------------------------------------
   //
   // This route sits above blockViewerWrites on purpose, because scanning

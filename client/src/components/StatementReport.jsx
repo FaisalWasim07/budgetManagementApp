@@ -170,6 +170,9 @@ export default function StatementReport({
   onKeep,
   keepState,
   keepError,
+  // Said under the header before Keep is pressed: that it will replace a
+  // statement already kept, or that this one overlaps one.
+  keepNote,
   onScanAnother,
   onClose,
   reading,
@@ -559,6 +562,12 @@ export default function StatementReport({
           </div>
         ) : null}
       </header>
+
+      {keepNote ? (
+        <div className="scan-doc-keep-note" role="note">
+          {keepNote}
+        </div>
+      ) : null}
 
       <div className="scan-doc-body">
         <nav className="scan-doc-nav" aria-label="This statement">

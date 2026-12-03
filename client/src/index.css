@@ -6737,6 +6737,28 @@ hr.rule {
    an ordinary disabled button: colouring it as done the moment it is pressed
    would say the thing has happened at exactly the point nobody yet knows
    whether it has. */
+/* What Keep is about to do to a statement already kept, under the header
+   before it is pressed. Amber, because it is a heads-up, not an error. */
+.scan-doc-keep-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0 18px 4px;
+  padding: 10px 14px;
+  border-radius: var(--r-row, 14px);
+  background: color-mix(in srgb, var(--warn) 9%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--warn) 32%, transparent);
+  font-size: 0.86rem;
+  color: var(--ink-2);
+}
+.scan-doc-keep-note > span {
+  flex: 1 1 280px;
+}
+.scan-doc-keep-note b {
+  color: var(--ink);
+  font-weight: 620;
+}
 .scan-doc-keep.is-kept[disabled] {
   opacity: 1;
   color: var(--pos);

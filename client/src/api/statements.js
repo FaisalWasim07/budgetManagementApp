@@ -66,11 +66,14 @@ export const summariseStatement = (rows, statement, accountId, model, effort) =>
 // is stored is worked out on the server from these, by the same code that
 // produced what is on screen, so a browser cannot file a total of its own
 // choosing.
-export const keepStatement = (rows, statement, accountId) =>
+export const keepStatement = (rows, statement, accountId, replaceIds = []) =>
   post('/statements/kept', {
     rows,
     statement: statement ?? null,
     account_id: accountId ?? null,
+    // Kept statements this one replaces because their dates overlap it. The
+    // same account and exact same dates are replaced without being named.
+    replace_ids: replaceIds,
   });
 
 // Everything kept, with the trend across it, the two most recent compared, and

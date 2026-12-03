@@ -332,7 +332,22 @@ router.post(
       currency = account?.currency ?? null;
     }
 
+    // Statements the person chose to replace with this one: ones whose dates
+    // overlap it but are not the same, which the exact-match replace below
+    // would leave alone. Only whole numbers, and only this household's, are
+    // ever removed.
+    const replaceIds = (Array.isArray(req.body?.replace_ids) ? req.body.replace_ids : [])
+      .map(Number)
+      .filter((id) => Number.isInteger(id) && id > 0)
+      .slice(0, 50);
+
     const kept = await db.tx(async (t) => {
+      if (replaceIds.length) {
+        await t.run(
+          `DELETE FROM statements WHERE household_id = ? AND id IN (${replaceIds.map(() => '?').join(', ')})`,
+          [req.household.id, ...replaceIds]
+        );
+      }
       // IS NOT DISTINCT FROM rather than =, so a statement kept without an
       // account matches another kept without one. With = the null would match
       // nothing and every re-keep would pile up another copy.

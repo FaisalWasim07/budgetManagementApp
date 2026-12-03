@@ -923,6 +923,64 @@ const check = (name, ok, detail = '') => {
     return (await (await fetch('/api/statements/kept', { headers })).json()).statements.length;
   }, await page.evaluate(() => localStorage.getItem('budget.householdId')));
   check('and the kept statement can be forgotten again', forgotten === 0, String(forgotten));
+
+  // --- keeping says beforehand what it will replace -------------------------
+  // The stub's lines run 30 Jul to 11 Aug and it prints no period, so that span
+  // is what it would be filed under. A statement already kept for the same
+  // account and those dates is replaced; one whose dates overlap is offered
+  // for replacing, because keeping both would count those days twice.
+  const household = await page.evaluate(() => localStorage.getItem('budget.householdId'));
+  const keepVia = (start, end) =>
+    page.evaluate(async ([s, e, h, accountName]) => {
+      const headers = { 'Content-Type': 'application/json', 'X-Household-Id': String(h) };
+      const accounts = await (await fetch('/api/accounts', { headers })).json();
+      const account = accounts.find((a) => accountName.includes(a.name)) ?? accounts[0];
+      const res = await fetch('/api/statements/kept', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          statement: { periodStart: s, periodEnd: e },
+          rows: [{ date: s, raw: 'EARLIER', merchant: 'Earlier', what: 'a shop', amount: 5, direction: 'out', kind: 'purchase', category: 'Shopping', confidence: 'high' }],
+          account_id: account.id,
+        }),
+      });
+      return res.status;
+    }, [start, end, household, docHead]);
+  const forgetAll = () =>
+    page.evaluate(async (h) => {
+      const headers = { 'X-Household-Id': String(h) };
+      const kept = await (await fetch('/api/statements/kept', { headers })).json();
+      for (const statement of kept.statements) {
+        await fetch(`/api/statements/kept/${statement.id}`, { method: 'DELETE', headers });
+      }
+      return (await (await fetch('/api/statements/kept', { headers })).json()).statements;
+    }, household);
+
+  await keepVia('2026-07-30', '2026-08-11');
+  await showReport(stub());
+  await page.waitForSelector('.scan-doc-keep-note', { timeout: 10000 });
+  const sameNote = await page.locator('.scan-doc-keep-note').textContent();
+  check('a statement already kept for these dates is named before Keep is pressed',
+    sameNote.includes('already kept') && sameNote.includes('replaces it'), sameNote);
+  await forgetAll();
+
+  await keepVia('2026-07-15', '2026-08-05');
+  await showReport(stub());
+  await page.waitForSelector('.scan-doc-keep-note button', { timeout: 10000 });
+  const overlapNote = await page.locator('.scan-doc-keep-note').textContent();
+  check('one whose dates overlap is named too, with what keeping both would do',
+    overlapNote.includes('overlaps') && overlapNote.includes('twice'), overlapNote);
+  await page.click('.scan-doc-keep-note button');
+  await page.waitForSelector('.scan-doc-keep.is-kept', { timeout: 10000 });
+  const afterReplace = await page.evaluate(async (h) => {
+    const headers = { 'X-Household-Id': String(h) };
+    return (await (await fetch('/api/statements/kept', { headers })).json()).statements.map((x) => [x.periodStart, x.periodEnd]);
+  }, household);
+  check('and replacing leaves only the new one',
+    afterReplace.length === 1 && afterReplace[0][0] === '2026-07-30' && afterReplace[0][1] === '2026-08-11',
+    JSON.stringify(afterReplace));
+  check('once kept, the note goes', (await page.locator('.scan-doc-keep-note').count()) === 0);
+  check('nothing left kept for the sections below', (await forgetAll()).length === 0);
   check('with the account it was read against', docHead.includes('AED'), docHead);
   check(
     'the four questions are a table of contents, with how much of each',

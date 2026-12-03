@@ -6,6 +6,7 @@ import {
   getScanChoices,
   summariseStatement,
   keepStatement,
+  getKeptStatements,
 } from '../api/statements';
 import { chunkStatement, inBatches, linesFor, AT_ONCE } from '../utils/statementChunks';
 import { DisplayContext, Money } from '../utils/display';
@@ -280,6 +281,51 @@ const EFFORT_WORDS = {
   high: 'High — deliberate over every line',
 };
 
+// A kept statement said the way the list says it: "August 2026", or the two
+// dates where it straddles months, with the account when there is one.
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function keptName(statement) {
+  const from = new Date(`${statement.periodStart}T00:00:00Z`);
+  const to = new Date(`${statement.periodEnd}T00:00:00Z`);
+  let period = `${statement.periodStart} – ${statement.periodEnd}`;
+  if (!Number.isNaN(from.valueOf()) && !Number.isNaN(to.valueOf())) {
+    const sameMonth = from.getUTCFullYear() === to.getUTCFullYear() && from.getUTCMonth() === to.getUTCMonth();
+    const short = (d) => `${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()].slice(0, 3)}`;
+    period = sameMonth
+      ? `${MONTH_NAMES[from.getUTCMonth()]} ${from.getUTCFullYear()}`
+      : `${short(from)} – ${short(to)} ${to.getUTCFullYear()}`;
+  }
+  return statement.accountName ? `${period} for ${statement.accountName}` : period;
+}
+
+// What the Keep button is about to do to a statement already kept, said beside
+// it before it is pressed rather than discovered in the list afterwards.
+function keptNote(clash, onReplace, busy) {
+  if (!clash) return null;
+  const when = (s) => (s.keptAt ? `, kept ${new Date(s.keptAt).toLocaleDateString()}` : '');
+  if (clash.overlaps.length) {
+    const names = clash.overlaps.map((s) => `${keptName(s)}${when(s)}`).join('; ');
+    const one = clash.overlaps.length === 1;
+    return (
+      <>
+        <span>
+          <b>This overlaps {one ? 'a statement' : 'statements'} already kept:</b> {names}. Keeping both
+          counts those days twice.
+        </span>
+        <button className="secondary" onClick={onReplace} disabled={busy}>
+          Replace {one ? 'it' : 'them'} with this one
+        </button>
+      </>
+    );
+  }
+  return (
+    <span>
+      <b>{keptName(clash.same)} is already kept</b>
+      {when(clash.same)}. Keeping this replaces it.
+    </span>
+  );
+}
+
 export default function StatementScanner({ onClose, accounts = [], onKept }) {
   const [file, setFile] = useState(null);
   const [bytes, setBytes] = useState(null);
@@ -327,6 +373,10 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
   // the button has to say which of the three it is — a scan that looks kept
   // and is not would be the worst of the three states to guess at.
   const [keepState, setKeepState] = useState(null);
+  // What is already kept, fetched once there is a report, so the Keep button
+  // can say beforehand that it will replace a statement, or that this one
+  // overlaps one already kept.
+  const [keptList, setKeptList] = useState(null);
   const [keepError, setKeepError] = useState(null);
   // Pages left out of the reading. A statement is often not only a statement:
   // terms and conditions, a marketing insert, a page of small print about
@@ -862,12 +912,61 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
   // Re-keeping the same account and period replaces what was there, so pressing
   // this twice, or rescanning a month you already filed, cannot leave you with
   // two of the same statement to compare against each other.
-  async function keep() {
+  useEffect(() => {
+    if (!report) return undefined;
+    let live = true;
+    getKeptStatements()
+      .then((answer) => live && setKeptList(answer.statements ?? []))
+      // Not knowing what is kept only means no warning; keeping still works.
+      .catch(() => live && setKeptList([]));
+    return () => {
+      live = false;
+    };
+  }, [report]);
+
+  // Whether keeping this would replace or double up a statement already kept.
+  // The period is worked out the way the server files it: the dates the bank
+  // printed, or else the span of the lines.
+  //   same     — this account, these exact dates: keeping replaces it.
+  //   overlaps — this account with dates that overlap but differ, or another
+  //              account with these exact dates (most likely the same
+  //              statement filed under the wrong account): keeping both counts
+  //              those days twice, so replacing them is offered.
+  const keptClash = useMemo(() => {
+    if (!report || !keptList?.length) return null;
+    const day = (value) => {
+      const text = String(value ?? '').slice(0, 10);
+      return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+    };
+    const dates = report.rows.map((row) => day(row.date)).filter(Boolean).sort();
+    const start = day(report.statement?.periodStart) ?? dates[0];
+    const end = day(report.statement?.periodEnd) ?? dates[dates.length - 1];
+    if (!start || !end) return null;
+    const mine = account?.id ?? null;
+    const sameAccount = (s) => (s.accountId ?? null) === mine;
+    const sameDates = (s) => s.periodStart === start && s.periodEnd === end;
+    const same = keptList.find((s) => sameAccount(s) && sameDates(s)) ?? null;
+    const overlaps = keptList.filter(
+      (s) =>
+        s !== same &&
+        s.periodStart <= end &&
+        s.periodEnd >= start &&
+        (sameAccount(s) ? !sameDates(s) : sameDates(s)),
+    );
+    return same || overlaps.length ? { same, overlaps } : null;
+  }, [report, keptList, account]);
+
+  async function keep(replace = false) {
     if (!report || keepState === 'keeping' || keepState === 'kept') return;
     setKeepState('keeping');
     setKeepError(null);
     try {
-      await keepStatement(report.rows, report.statement, account?.id ?? null);
+      await keepStatement(
+        report.rows,
+        report.statement,
+        account?.id ?? null,
+        replace ? (keptClash?.overlaps ?? []).map((s) => s.id) : [],
+      );
       setKeepState('kept');
       // The screen behind this dialog is the list this was just added to, so
       // it is told rather than left to find out when the dialog closes. Called
@@ -901,8 +1000,9 @@ export default function StatementScanner({ onClose, accounts = [], onKept }) {
             summaryError={summaryError}
             onWriteSummary={writeSummary}
             onDownloadCsv={downloadCsv}
-            onKeep={keep}
+            onKeep={() => keep(false)}
             keepState={keepState}
+            keepNote={keepState === 'kept' ? null : keptNote(keptClash, () => keep(true), keepState === 'keeping')}
             keepError={keepError}
             onScanAnother={reset}
             onClose={onClose}
