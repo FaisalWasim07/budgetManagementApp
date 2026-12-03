@@ -192,19 +192,19 @@ const row = (merchant, amount, extra = {}) => ({
     statement: { periodStart: '2031-03-15', periodEnd: '2031-04-14' },
     rows: [row('Somewhere', 12, { date: '2031-03-20' })],
   });
-  let listed = (await me.get('/api/statements/kept')).data.statements.filter((s) => s.periodStart.startsWith('2031'));
-  check('an overlapping statement is kept beside the first unless asked otherwise', listed.length === 2,
-    String(listed.length));
+  let overlapList = (await me.get('/api/statements/kept')).data.statements.filter((s) => s.periodStart.startsWith('2031'));
+  check('an overlapping statement is kept beside the first unless asked otherwise', overlapList.length === 2,
+    String(overlapList.length));
   await me.del(`/api/statements/kept/${overlapping.data.id}`);
   const replacing = await me.post('/api/statements/kept', {
     statement: { periodStart: '2031-03-15', periodEnd: '2031-04-14' },
     rows: [row('Somewhere', 12, { date: '2031-03-20' })],
     replace_ids: [early.data.id, 'nonsense', -4],
   });
-  listed = (await me.get('/api/statements/kept')).data.statements.filter((s) => s.periodStart.startsWith('2031'));
+  overlapList = (await me.get('/api/statements/kept')).data.statements.filter((s) => s.periodStart.startsWith('2031'));
   check('and replaces it when it is named',
-    replacing.status === 201 && listed.length === 1 && listed[0].periodStart === '2031-03-15',
-    JSON.stringify(listed.map((s) => [s.periodStart, s.periodEnd])));
+    replacing.status === 201 && overlapList.length === 1 && overlapList[0].periodStart === '2031-03-15',
+    JSON.stringify(overlapList.map((s) => [s.periodStart, s.periodEnd])));
   await me.del(`/api/statements/kept/${replacing.data.id}`);
 
   // --- a viewer may read but not keep -------------------------------------
