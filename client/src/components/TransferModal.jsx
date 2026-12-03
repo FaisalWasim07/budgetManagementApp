@@ -40,7 +40,9 @@ export function useLastMonthMoves(month, accounts) {
     const [y, m] = lastMonth.split('-').map(Number);
     return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(undefined, { month: 'long', timeZone: 'UTC' });
   }, [lastMonth]);
-  const { data: entries } = useLive(`transactions:${lastMonth}`, () => listTransactions({ month: lastMonth }));
+  const { data: entries, reload: reloadLastMoves } = useLive(`transactions:${lastMonth}`, () =>
+    listTransactions({ month: lastMonth })
+  );
   const lastMoves = useMemo(() => {
     const list = entries ?? [];
     const offered = new Set(accounts.map((a) => a.id));
@@ -65,7 +67,7 @@ export function useLastMonthMoves(month, accounts) {
       ])
     );
   }, [entries, accounts]);
-  return { lastMonth, lastMonthName, lastMoves };
+  return { lastMonth, lastMonthName, lastMoves, reloadLastMoves };
 }
 
 // The source whose moves to offer: the one picked when it moved money last

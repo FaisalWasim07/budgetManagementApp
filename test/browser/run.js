@@ -106,7 +106,11 @@ const wait = async (url, timeoutMs = 40000) => {
   }
 
   const failures = [];
-  for (const suite of SUITES) {
+  // BROWSER_SUITES=dashboard,flow runs just those, for re-checking one suite
+  // after a fix without sitting through all of them again.
+  const only = (process.env.BROWSER_SUITES || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const chosen = only.length ? SUITES.filter((s) => only.some((o) => s.startsWith(o))) : SUITES;
+  for (const suite of chosen) {
     const passed = await new Promise((resolve) => {
       const child = spawn(process.execPath, [path.join(__dirname, suite)], {
         env: { ...env, TEST_APP_URL: `http://localhost:${VITE_PORT}` },

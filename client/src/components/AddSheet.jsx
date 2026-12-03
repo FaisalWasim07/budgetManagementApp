@@ -146,7 +146,13 @@ export default function AddSheet({
 
   const account = accounts.find((a) => a.id === Number(accountId)) ?? accounts[0];
   const moving = kind === MOVE;
-  const { lastMonthName, lastMoves } = useLastMonthMoves(month, accounts ?? []);
+  const { lastMonthName, lastMoves, reloadLastMoves } = useLastMonthMoves(month, accounts ?? []);
+  // The popup stays mounted between uses, so what it knew about last month
+  // can be from before somebody else moved money. Looked at afresh each time
+  // it opens as a move.
+  useEffect(() => {
+    if (open && moving) reloadLastMoves();
+  }, [open, moving, reloadLastMoves]);
   const repeatSource = pickRepeatSource(lastMoves, accountId);
   const repeatMoves = repeatSource ? lastMoves.get(repeatSource) : null;
   const others = accounts.filter((a) => a.id !== account?.id);

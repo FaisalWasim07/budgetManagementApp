@@ -1173,15 +1173,23 @@ const stamp = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e3)}`;
     const m = new Date(Date.UTC(d.getFullYear(), d.getMonth() - 1, 1));
     return `${m.getUTCFullYear()}-${String(m.getUTCMonth() + 1).padStart(2, '0')}`;
   })();
+  // Last month the account held nothing, and a move needs money to move, so
+  // the same fifty comes in first: the account ends up where it was. The first
+  // destination is the rupee account, so the move says what arrived.
   const seeded = await page.evaluate(async ([from, household, to, month]) => {
+    await fetch('/api/transactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Household-Id': household },
+      body: JSON.stringify({ account_id: from, month, kind: 'income', amount: 50, category: 'Salary' }),
+    });
     const res = await fetch('/api/transactions/transfer', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Household-Id': household },
-      body: JSON.stringify({ from_account_id: from, month, description: 'Last month', to: [{ account_id: Number(to), amount: 50 }] }),
+      body: JSON.stringify({ from_account_id: from, month, description: 'Last month', to: [{ account_id: Number(to), amount: 50, to_amount: 3800 }] }),
     });
-    return res.status;
+    return `${res.status} ${await res.text()}`;
   }, [mainAccountId, hh, destinations[0], lastMonthKey]);
-  check('a move can be recorded in last month', seeded === 201, String(seeded));
+  check('a move can be recorded in last month', seeded.startsWith('201'), seeded);
   await openTransfer(page);
   await page.waitForSelector('.modal .repeat-last', { timeout: 10000 });
   const offer = await page.locator('.modal .repeat-last').textContent();
