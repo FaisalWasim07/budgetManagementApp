@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Money } from '../utils/display';
 import { rank } from '../utils/statementRanking';
+import { merchantKey, displayName } from '../utils/merchantKey';
 import { groupCategories, groupKey, unplacedNote } from '../utils/statementCategories';
 import { describeCost } from '../utils/statementCost';
 import { formatMonth } from '../utils/month';
@@ -325,7 +326,9 @@ export default function StatementReport({
     const keyOf =
       group === 'date'
         ? (row) => String(row.date ?? '')
-        : (row) => String(row.merchant || row.raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        : // Spellings of one business share a key: "ADNH Catering" and "ADNH
+          // Catering LLC OPC" are one group. See ../utils/merchantKey.js.
+          (row) => merchantKey(row.merchant || row.raw);
     const byKey = new Map();
     for (const row of shown) {
       const key = keyOf(row);
@@ -345,6 +348,9 @@ export default function StatementReport({
     }
     const list = [...byKey.values()].map((g) => ({
       ...g,
+      // Named by the spelling used most, and of those the shortest, rather
+      // than by whichever line happened to come first.
+      label: group === 'merchant' ? displayName(g.rows.map((r) => r.merchant || r.raw)) || g.label : g.label,
       out: Math.round(g.out * 100) / 100,
       in: Math.round(g.in * 100) / 100,
     }));

@@ -38,14 +38,45 @@ const sum = (rows) => money(rows.reduce((total, row) => total + row.amount, 0));
 const sameAmount = (a, b) => Math.abs(a - b) <= SAME_AMOUNT;
 
 // Merchants are compared loosely on purpose. A bank writes "NETFLIX.COM
-// AMSTERDAM" where the subscription is called "Netflix", and an exact match
-// would find nothing at all.
-const key = (text) =>
-  String(text || '')
+// AMSTERDAM" where the subscription is called "Netflix", and the reading tidies
+// "ADNH Catering LLC OPC" on one line and "ADNH Catering" on the next; an exact
+// match would call each pair two businesses.
+//
+// The rule is the browser's, in client/src/utils/merchantKey.js, written out
+// again here because the server cannot load that file; see there for why each
+// part is what it is. test/api/merchant-key.test.js holds the two to the same
+// answers, so they cannot drift apart.
+const MERCHANT_COMPANY = new Set([
+  'llc', 'l', 'opc', 'fze', 'fzco', 'fzc', 'fzllc', 'fz', 'dmcc', 'ltd', 'limited', 'inc', 'incorporated',
+  'co', 'company', 'corp', 'corporation', 'plc', 'pjsc', 'psc', 'pvt', 'private', 'est', 'establishment',
+  'gmbh', 'bv', 'sarl', 'spc', 'wll', 'br', 'branch', 'the',
+]);
+const MERCHANT_WEB = new Set(['com', 'net', 'org', 'ae', 'co', 'io', 'www', 'app']);
+const MERCHANT_PLACE = new Set([
+  'dubai', 'dxb', 'abu', 'dhabi', 'abudhabi', 'auh', 'sharjah', 'shj', 'ajman', 'rak', 'fujairah', 'uae', 'are',
+  'alain', 'ain',
+  'amsterdam', 'nld', 'london', 'gbr', 'gb', 'uk', 'dublin', 'irl', 'ie', 'luxembourg', 'lux', 'lu',
+  'singapore', 'sgp', 'sg', 'usa', 'us', 'ca',
+]);
+const isReference = (word) =>
+  /^\d+$/.test(word) || (word.length >= 4 && /\d/.test(word) && /[a-z]/.test(word));
+const isTrailing = (word) =>
+  MERCHANT_COMPANY.has(word) || MERCHANT_PLACE.has(word) || MERCHANT_WEB.has(word);
+
+const key = (text) => {
+  const base = String(text || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9 ]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  if (!base) return '';
+  const words = base.split(' ').filter((word) => !isReference(word));
+  while (words.length && (words[0] === 'the' || words[0] === 'www')) words.shift();
+  while (words.length > 1 && isTrailing(words[words.length - 1])) words.pop();
+  return words.join(' ') || base;
+};
 
 const median = (numbers) => {
   const sorted = [...numbers].sort((a, b) => a - b);

@@ -103,18 +103,35 @@ const categoryOf = {
       .trim(),
 };
 
+// The name to show for spellings that share a key: the one used most, and of
+// those the shortest, which is usually the tidy one ("ADNH Catering" over "ADNH
+// Catering LLC OPC"). The browser picks the same way (merchantKey.js).
+function nameFor(spellings) {
+  const counts = new Map();
+  for (const spelling of spellings) {
+    const name = String(spelling || '').trim();
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return (
+    [...counts.entries()].sort(
+      (a, b) => b[1] - a[1] || a[0].length - b[0].length || a[0].localeCompare(b[0]),
+    )[0]?.[0] ?? ''
+  );
+}
+
 // Groups the outgoing rows of one statement by some name, as a Map of folded
-// key to total. The name kept is the first spelling seen, because that is what
-// the reader will recognise.
+// key to total, named by the spelling the reader will recognise.
 function totalsBy(rows, by) {
   const groups = new Map();
   for (const row of out(rows)) {
     const id = by.fold(by.name(row)) || 'unknown';
-    const held = groups.get(id);
-    if (held) held.amount += row.amount;
-    else groups.set(id, { name: by.name(row) || 'Unknown', amount: row.amount, count: 0 });
-    groups.get(id).count += 1;
+    if (!groups.has(id)) groups.set(id, { names: [], amount: 0, count: 0 });
+    const group = groups.get(id);
+    group.names.push(by.name(row));
+    group.amount += row.amount;
+    group.count += 1;
   }
+  for (const group of groups.values()) group.name = nameFor(group.names) || 'Unknown';
   return groups;
 }
 
@@ -130,7 +147,9 @@ function movers(before, after, by) {
       const b = was.get(id);
       const a = now.get(id);
       return {
-        name: (a ?? b).name,
+        // Named from both months' spellings, so a merchant written tidily in one
+        // and as "TALABAT.COM" in the other is shown by the tidy one.
+        name: nameFor([...(b?.names ?? []), ...(a?.names ?? [])]) || (a ?? b).name,
         ...move(b?.amount ?? 0, a?.amount ?? 0),
         countBefore: b?.count ?? 0,
         countAfter: a?.count ?? 0,
@@ -250,12 +269,15 @@ function recurring(statements) {
       const id = key(row.merchant);
       if (!id) continue;
       const held = seen.get(id);
-      if (held) held.amount += row.amount;
-      else seen.set(id, { name: row.merchant, amount: row.amount });
+      if (held) {
+        held.amount += row.amount;
+        held.names.push(row.merchant);
+      } else seen.set(id, { names: [row.merchant], amount: row.amount });
     }
 
     for (const [id, charge] of seen) {
-      if (!groups.has(id)) groups.set(id, { name: charge.name, charges: [] });
+      if (!groups.has(id)) groups.set(id, { names: [], charges: [] });
+      groups.get(id).names.push(...charge.names);
       groups.get(id).charges.push({
         statementId: statement.id,
         periodStart: statement.periodStart,
@@ -274,7 +296,7 @@ function recurring(statements) {
       const steady = amounts.every((amount) => Math.abs(amount - first) <= SAME_PRICE);
 
       return {
-        merchant: group.name,
+        merchant: nameFor(group.names),
         statements: group.charges.length,
         charges: group.charges,
         total: money(amounts.reduce((sum, amount) => sum + amount, 0)),
