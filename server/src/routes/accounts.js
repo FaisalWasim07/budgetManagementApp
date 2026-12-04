@@ -1,5 +1,6 @@
 const express = require('express');
 const db = require('../db/pool');
+const summaryService = require('../services/summaryService');
 const { h } = require('../util/route');
 
 const router = express.Router();
@@ -105,6 +106,75 @@ router.patch(
     );
 
     res.json(account);
+  })
+);
+
+// Does this match my bank? The figure the bank shows, against what bayt has
+// for the month. If they agree, the account is marked checked and nothing
+// else happens. If they do not, the difference is written as one correction
+// entry, dated the day of the check: income-shaped if the bank has more,
+// expense-shaped if it has less, but counted as neither — only the balance
+// moves. An entry rather than a quiet edit to the opening balance, so every
+// month before stays as it was and the correction can be seen and undone.
+//
+// `bank_balance` is in the account's own currency. A card's balance is
+// negative when money is owed, so the dialog sends what is owed as a negative.
+const round2 = (n) => Math.round(n * 100) / 100;
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+router.post(
+  '/:id/check',
+  h(async (req, res) => {
+    const account = await db.get(
+      'SELECT * FROM accounts WHERE id = ? AND household_id = ? AND is_active = 1',
+      [req.params.id, req.household.id]
+    );
+    if (!account) return res.status(404).json({ error: 'account not found' });
+
+    const { bank_balance: bank, month: monthRaw, date: dateRaw } = req.body;
+    if (typeof bank !== 'number' || !Number.isFinite(bank)) {
+      return res.status(400).json({ error: 'bank_balance must be a number' });
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const date = typeof dateRaw === 'string' && DAY.test(dateRaw) ? dateRaw : today;
+    const month = typeof monthRaw === 'string' && MONTH.test(monthRaw) ? monthRaw : date.slice(0, 7);
+
+    const balance = round2(await summaryService.accountBalance(account, month));
+    const difference = round2(bank - balance);
+
+    const result = await db.tx(async (t) => {
+      let entry = null;
+      if (Math.abs(difference) >= 0.01) {
+        entry = await t.get(
+          `INSERT INTO transactions (account_id, month, kind, amount, description, entry_date, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+          [
+            account.id,
+            month,
+            difference > 0 ? 'correction_in' : 'correction_out',
+            Math.abs(difference),
+            'Balance correction',
+            date,
+            req.user.id,
+          ]
+        );
+      }
+      await t.run('UPDATE accounts SET checked_on = ? WHERE id = ? AND household_id = ?', [
+        date,
+        account.id,
+        req.household.id,
+      ]);
+      return entry;
+    });
+
+    res.status(result ? 201 : 200).json({
+      matched: !result,
+      balance,
+      bank: round2(bank),
+      difference,
+      checked_on: date,
+      entry: result,
+    });
   })
 );
 

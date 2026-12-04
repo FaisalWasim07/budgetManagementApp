@@ -145,8 +145,10 @@ class Ledger {
     if (months) {
       for (const [m, kinds] of months) {
         if (m > month) continue;
-        credits += (kinds.income || 0) + (kinds.transfer_in || 0);
-        debits += (kinds.expense || 0) + (kinds.transfer_out || 0);
+        // Corrections count here and nowhere else: they are the balance
+        // catching up with the bank, not money earned or spent.
+        credits += (kinds.income || 0) + (kinds.transfer_in || 0) + (kinds.correction_in || 0);
+        debits += (kinds.expense || 0) + (kinds.transfer_out || 0) + (kinds.correction_out || 0);
       }
     }
 
@@ -181,8 +183,8 @@ async function accountBalance(account, month) {
   const [row, subs] = await Promise.all([
     db.get(
       `SELECT
-         COALESCE(SUM(CASE WHEN t.kind IN ('income','transfer_in')   THEN t.amount ELSE 0 END), 0) AS credits,
-         COALESCE(SUM(CASE WHEN t.kind IN ('expense','transfer_out') THEN t.amount ELSE 0 END), 0) AS debits
+         COALESCE(SUM(CASE WHEN t.kind IN ('income','transfer_in','correction_in')    THEN t.amount ELSE 0 END), 0) AS credits,
+         COALESCE(SUM(CASE WHEN t.kind IN ('expense','transfer_out','correction_out') THEN t.amount ELSE 0 END), 0) AS debits
        FROM transactions t
        JOIN accounts a ON a.id = t.account_id
        WHERE t.account_id = ? AND t.month <= ? AND a.household_id = ?`,
@@ -299,6 +301,7 @@ async function getSummary(householdId, month, viewerUserId = null) {
         currency: account.currency,
         type: account.type,
         openingBalance: account.opening_balance,
+        checkedOn: account.checked_on ?? null,
         balance,
         balancePrimary,
         rate,

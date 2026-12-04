@@ -553,8 +553,81 @@ const stamp = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e3)}`;
     await page.click('.modal button[aria-label="Close"]');
     await page.waitForTimeout(400);
   }
+  // --- does this match my bank? ----------------------------------------------
+  // The bank's figure against bayt's: a difference becomes one correction that
+  // moves the balance and is not spending; a match only marks it checked.
+  const household = await page.evaluate(() => localStorage.getItem('budget.householdId'));
+  const thisMonthKey = await page.evaluate(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const summaryNow = () =>
+    page.evaluate(
+      async ([hhId, m]) => (await fetch(`/api/summary/${m}`, { headers: { 'X-Household-Id': hhId } })).json(),
+      [household, thisMonthKey],
+    );
+  check('the account says it has not been checked against the bank',
+    /Not checked against the bank/.test(await page.locator('.account-page .checked-line').textContent()));
+  await page.click('.account-page .check-bank-open');
+  await page.waitForSelector('.modal .check-bank', { timeout: 8000 });
+  const checkedName = (await page.locator('.modal').textContent()).match(/Does this match your bank\?\s*(.+?) · /)?.[1]
+    ?? '';
+  const before8 = await summaryNow();
+  const acct8 = before8.persons.flatMap((p) => p.accounts).find((a) => checkedName.includes(a.name));
+  check('it opens on the account, with bayt’s figure beside the box', Boolean(acct8), checkedName);
+  const bankBox = page.locator('.modal input[type="number"]');
+  await bankBox.fill(String(Math.round((acct8.balance - 12.5) * 100) / 100));
+  await page.waitForTimeout(200);
+  check('a figure that differs shows the difference as you type',
+    (await page.locator('.check-bank-figures b.differs').count()) === 1 &&
+      /Correct balance/.test(await page.locator('.modal button[type="submit"]').textContent()),
+    await page.locator('.modal').textContent());
+  await bankBox.fill(String(acct8.balance));
+  await page.waitForTimeout(200);
+  check('the same figure says there is no difference',
+    (await page.locator('.check-bank-figures b.matches').textContent()) === 'None' &&
+      /Mark as checked/.test(await page.locator('.modal button[type="submit"]').textContent()));
+  await bankBox.fill(String(Math.round((acct8.balance - 12.5) * 100) / 100));
+  await page.click('.modal button[type="submit"]');
+  await page.waitForTimeout(1500);
+  const after8 = await summaryNow();
+  const acctAfter = after8.persons.flatMap((p) => p.accounts).find((a) => a.id === acct8.id);
+  check('saving corrects the balance to the bank’s', Math.abs(acctAfter.balance - (acct8.balance - 12.5)) < 0.001,
+    `${acct8.balance} -> ${acctAfter.balance}`);
+  check('and the month’s spending does not count it', after8.household.expenses === before8.household.expenses,
+    `${before8.household.expenses} -> ${after8.household.expenses}`);
+  check('the account now says it matched the bank',
+    /Matched the bank/.test(await page.locator('.account-page .checked-line').textContent()));
+  const correctionRow = page.locator('.account-page .txn.tappable', { hasText: 'Balance correction' }).first();
+  check('the correction is in the account’s ledger', (await correctionRow.count()) === 1);
+  await page.locator('.toast-close').first().click().catch(() => {});
+  await correctionRow.click();
+  await page.waitForTimeout(600);
+  check('opening it explains it rather than offering to edit it',
+    /Balance correction/.test(await page.locator('.modal').textContent()) &&
+      /cannot be edited/.test(await page.locator('.modal').textContent()));
+  await page.click('.modal button.danger');
+  await page.waitForTimeout(1500);
+  const undone = (await summaryNow()).persons.flatMap((p) => p.accounts).find((a) => a.id === acct8.id);
+  check('deleting it puts the balance back', Math.abs(undone.balance - acct8.balance) < 0.001,
+    `${acct8.balance} -> ${undone.balance}`);
+  check('and the account is no longer marked checked',
+    /Not checked against the bank/.test(await page.locator('.account-page .checked-line').textContent()));
+  await page.locator('.toast-close').first().click().catch(() => {});
+  await page.click('.account-page .check-bank-open');
+  await page.waitForSelector('.modal .check-bank', { timeout: 8000 });
+  await page.locator('.modal input[type="number"]').fill(String(acct8.balance));
+  await page.click('.modal button[type="submit"]');
+  await page.waitForTimeout(1500);
+  check('a figure that matches marks it checked and writes nothing',
+    /Matched the bank/.test(await page.locator('.account-page .checked-line').textContent()) &&
+      (await page.locator('.account-page .txn', { hasText: 'Balance correction' }).count()) === 0);
+  await page.locator('.toast-close').first().click().catch(() => {});
+
   await page.click('.page-title .crumb');
   await page.waitForTimeout(600);
+  check('and on Home its row carries the tick and the day',
+    (await page.locator('.account-row .meta .checked').count()) === 1);
 
   // --- the reveal does not survive leaving the app --------------------------
   // Revealing a balance is a decision about the room you are in; switching

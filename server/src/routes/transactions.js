@@ -412,6 +412,14 @@ router.patch(
       entry_date: entryDate,
     } = req.body;
 
+    // A correction is the difference found on one day's check; editing it
+    // would make it the difference between nothing in particular. Undo it and
+    // check again instead.
+    if (existing.kind === 'correction_in' || existing.kind === 'correction_out') {
+      return res.status(400).json({
+        error: 'A balance correction cannot be edited. Delete it and check the account again.',
+      });
+    }
     if (amount != null && (typeof amount !== 'number' || !(amount > 0))) {
       return res.status(400).json({ error: 'amount must be a positive number' });
     }
@@ -529,6 +537,14 @@ router.delete(
            (SELECT id FROM accounts WHERE household_id = ?)`,
         [req.params.id, req.household.id]
       );
+      // Undoing a correction undoes the check it came from: the account no
+      // longer agrees with the bank as of that day, so it stops saying so.
+      if (tx.kind === 'correction_in' || tx.kind === 'correction_out') {
+        await db.run(
+          'UPDATE accounts SET checked_on = NULL WHERE id = ? AND household_id = ? AND checked_on = ?',
+          [tx.account_id, req.household.id, tx.entry_date]
+        );
+      }
     }
     res.status(204).end();
   })

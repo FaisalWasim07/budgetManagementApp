@@ -1,5 +1,6 @@
 import { Money } from '../utils/display';
 import { iconForAccount } from '../utils/categoryIcon';
+import { Check } from './icons';
 
 // An account is a line in a ledger, not a card in a grid: six accounts should
 // read as six lines. The row used to expand in place, which pushed everything
@@ -25,6 +26,14 @@ export default function AccountRow({ account, primaryCurrency, onOpen }) {
           {[account.currency, account.type === 'savings' && 'savings', card && 'credit card']
             .filter(Boolean)
             .join(' · ')}
+          {/* Checked against the bank, and when: a tick and a day, so a list of
+              accounts says which ones are known to be right. */}
+          {account.checkedOn && (
+            <span className="checked" title="Matched the bank on this day">
+              {' · '}
+              <Check size={12} /> {new Date(`${account.checkedOn}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })}
+            </span>
+          )}
           {foreign && account.balancePrimary == null && (
             <span className="error-text">
               {' · '}no {account.currency}→{primaryCurrency} rate

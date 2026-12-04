@@ -8591,3 +8591,56 @@ summary.set-top > svg {
 .split-row .rate-got {
   padding-left: 12px;
 }
+
+/* Does this match my bank? On the account's own card: when it last matched,
+   and the way to check again. */
+.checked-line {
+  margin: 8px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 0.85rem;
+}
+.checked-on {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--pos);
+  font-weight: 600;
+}
+.account-row .meta .checked {
+  color: var(--pos);
+}
+.account-row .meta .checked svg {
+  vertical-align: -1px;
+}
+
+/* The dialog: bayt's figure and the difference side by side, live. */
+.check-bank-figures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.check-bank-figures > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+}
+.check-bank-figures .k {
+  font-size: 0.75rem;
+  color: var(--ink-3);
+}
+.check-bank-figures b {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+.check-bank-figures b.matches {
+  color: var(--pos);
+}
+.check-bank-figures b.differs {
+  color: var(--warn);
+}

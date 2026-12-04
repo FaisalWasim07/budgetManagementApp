@@ -214,6 +214,29 @@ async function run() {
     notes.push('moves between currencies remember the market rate');
   }
 
+  // Checking an account against the bank: the entry kinds a correction is
+  // written as, and the day it was last checked. The kind list is a CHECK
+  // constraint, found by what it says rather than by name, since a database
+  // carried over from SQLite may have named it differently.
+  if (await tableExists('transactions')) {
+    const kindChecks = await db.all(
+      `SELECT conname, pg_get_constraintdef(oid) AS def FROM pg_constraint
+        WHERE conrelid = 'transactions'::regclass AND contype = 'c'`
+    );
+    const kindCheck = kindChecks.find((c) => /\bkind\b/.test(c.def) && /transfer_out/.test(c.def));
+    if (kindCheck && !/correction_in/.test(kindCheck.def)) {
+      await db.exec(`ALTER TABLE transactions DROP CONSTRAINT "${kindCheck.conname}"`);
+      await db.exec(
+        `ALTER TABLE transactions ADD CONSTRAINT transactions_kind_check
+           CHECK (kind IN ('income','expense','transfer_in','transfer_out','correction_in','correction_out'))`
+      );
+      notes.push('an account can be corrected to match the bank');
+    }
+  }
+  if ((await tableExists('accounts')) && !(await columnExists('accounts', 'checked_on'))) {
+    await db.exec('ALTER TABLE accounts ADD COLUMN checked_on text');
+  }
+
   // settings used to be keyed by `key` alone. Once it is per-household the
   // primary key has to include the household, or two households cannot each
   // have their own primary currency.

@@ -9,13 +9,7 @@ import TransactionEditModal from './TransactionEditModal';
 import ToolbarSlot from './ToolbarSlot';
 import { SkeletonRows } from './Skeleton';
 import SwipeToDelete from './SwipeToDelete';
-
-const KIND_LABEL = {
-  income: 'Income',
-  expense: 'Expense',
-  transfer_in: 'Transfer in',
-  transfer_out: 'Transfer out',
-};
+import { KIND_LABEL, isCredit, isMove } from '../utils/kinds';
 
 const FILTERS = [
   ['all', 'Everything'],
@@ -23,9 +17,6 @@ const FILTERS = [
   ['expense', 'Went out'],
   ['transfers', 'Moved'],
 ];
-
-const isCredit = (kind) => kind === 'income' || kind === 'transfer_in';
-const isMove = (kind) => kind === 'transfer_in' || kind === 'transfer_out';
 
 // Entries recorded before the app knew who added them have neither a name nor a
 // meaningful time, so both fall back to nothing rather than to now().

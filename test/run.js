@@ -46,6 +46,7 @@ const SUITES = [
   'api/merchant-key.test.js',
   'api/share.test.js',
   'api/rates-got.test.js',
+  'api/check-bank.test.js',
 ];
 
 if (!process.env.TEST_DATABASE_URL) {

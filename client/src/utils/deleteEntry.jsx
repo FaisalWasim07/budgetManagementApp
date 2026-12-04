@@ -3,6 +3,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import { Money } from './display';
 import { createTransaction, deleteTransaction } from '../api/transactions';
 import { useToast } from './toast';
+import { isCorrection } from './kinds';
 
 // Removing an entry, and how much ceremony that deserves.
 //
@@ -45,6 +46,16 @@ export function useEntryDelete({ reload, onChanged, afterDelete }) {
 
     await deleteTransaction(row.id);
     done();
+    // Deleting a correction is itself the undo of a check. It is not put back
+    // from here: a correction only means something as the result of a check,
+    // so the way back is to check the account again.
+    if (isCorrection(row.kind)) {
+      show('Balance correction removed', {
+        body: 'The account no longer counts as checked. Check it again to correct it.',
+        tone: 'removed',
+      });
+      return true;
+    }
     show('Entry deleted', {
       body: describeRow(row),
       tone: 'removed',

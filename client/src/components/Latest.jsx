@@ -7,15 +7,7 @@ import { iconForEntry, toneForEntry } from '../utils/categoryIcon';
 import TransactionEditModal from './TransactionEditModal';
 import { Pencil, Trash } from './icons';
 import { SkeletonRows } from './Skeleton';
-
-const KIND_LABEL = {
-  income: 'Income',
-  expense: 'Expense',
-  transfer_in: 'Transfer in',
-  transfer_out: 'Transfer out',
-};
-
-const isCredit = (kind) => kind === 'income' || kind === 'transfer_in';
+import { KIND_LABEL, isCredit } from '../utils/kinds';
 
 function when(value) {
   if (!value) return null;

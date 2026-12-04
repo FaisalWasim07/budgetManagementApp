@@ -2,24 +2,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { listTransactions } from '../api/transactions';
 import { listSubscriptions } from '../api/subscriptions';
 import { Money, useDisplay } from '../utils/display';
-import { ChevronLeft, Pencil, Trash } from './../components/icons';
+import { Check, ChevronLeft, Pencil, Trash } from './../components/icons';
 import GooeyAdd from '../components/GooeyAdd';
 import { iconForAccount, iconForEntry, toneForEntry } from '../utils/categoryIcon';
 import TransactionEditModal from '../components/TransactionEditModal';
 import AccountFormModal from '../components/AccountFormModal';
+import CheckBankModal from '../components/CheckBankModal';
 import ToolbarSlot from '../components/ToolbarSlot';
 import { useLive } from '../utils/live';
-import { shortMonth } from '../utils/month';
-
-const KIND_LABEL = {
-  income: 'Income',
-  expense: 'Expense',
-  transfer_in: 'Transfer in',
-  transfer_out: 'Transfer out',
-};
-
-const isCredit = (kind) => kind === 'income' || kind === 'transfer_in';
-const isMove = (kind) => kind === 'transfer_in' || kind === 'transfer_out';
+import { useEntryDelete } from '../utils/deleteEntry';
+import { currentMonth, shortMonth } from '../utils/month';
+import { KIND_LABEL, isCredit, isMove } from '../utils/kinds';
 
 function whenOf(entry) {
   const date = entry.entry_date || entry.created_at;
@@ -32,6 +25,15 @@ function whenOf(entry) {
 // Your words first, as in Activity and on Home, so an entry is called the same
 // thing wherever you meet it. Category-first hid the description entirely on
 // any entry that had both.
+const checkedDay = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+};
+
 const describe = (entry) => entry.description || entry.category || KIND_LABEL[entry.kind];
 
 // An account expanded in place used to push the whole page down and could only
@@ -51,6 +53,7 @@ export default function Account({
 }) {
   const [editing, setEditing] = useState(null);
   const [editingAccount, setEditingAccount] = useState(false);
+  const [checking, setChecking] = useState(false);
   const { money } = useDisplay();
 
   // Its own ledger, and the recurring list shared with every other screen.
@@ -79,6 +82,14 @@ export default function Account({
     loadEntries();
     loadSubs();
   }, [loadEntries, loadSubs]);
+
+  // Deleting from here works as it does on Home and in Activity: an entry goes
+  // with an undo, a transfer asks first, a balance correction undoes its check.
+  const { request: remove, dialog: deleteDialog } = useEntryDelete({
+    reload: load,
+    onChanged,
+    afterDelete: () => setEditing(null),
+  });
 
   const card = account.type === 'credit';
   const owed = card && account.balance < 0;
@@ -190,6 +201,25 @@ export default function Account({
               one to make. Rendered conditionally rather than left empty: an
               empty <p> still takes its line, and the separators that used to
               join these to the opening would have dangled. */}
+          {/* Does this match my bank? The day it last did, and the way to
+              ask again. Viewers see when it was checked but cannot correct. */}
+          <p className="checked-line">
+            {account.checkedOn ? (
+              <span className="checked-on">
+                <Check size={14} /> Matched the bank {checkedDay(account.checkedOn)}
+              </span>
+            ) : (
+              <span className="muted">Not checked against the bank yet</span>
+            )}
+            {/* Only on this month: the bank's figure is today's, and checking
+                it against a past month's closing balance would correct the
+                wrong thing. */}
+            {!readOnly && month === currentMonth() && (
+              <button type="button" className="tiny subtle check-bank-open" onClick={() => setChecking(true)}>
+                Check against bank
+              </button>
+            )}
+          </p>
           {foreign && (
             <p className="secondary" style={{ margin: 0, fontSize: '.85rem' }}>
               {account.balancePrimary != null ? (
@@ -401,13 +431,28 @@ export default function Account({
           accountsById={{ [account.id]: account }}
           month={month}
           onClose={() => setEditing(null)}
+          onDelete={async (row) => {
+            if (await remove(row, monthRows ?? [])) setEditing(null);
+          }}
           onSaved={async () => {
             load();
             await onChanged();
           }}
         />
       )}
+      {deleteDialog}
 
+      {checking && (
+        <CheckBankModal
+          account={account}
+          month={month}
+          onClose={() => setChecking(false)}
+          onSaved={async () => {
+            load();
+            await onChanged();
+          }}
+        />
+      )}
       {editingAccount && (
         <AccountFormModal
           account={account}

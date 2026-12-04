@@ -3,7 +3,9 @@ import { useToast } from '../utils/toast';
 import Modal from './Modal';
 import MonthPicker from './MonthPicker';
 import { formatMonth } from '../utils/month';
-import { Exchange, Pencil, Trash } from './icons';
+import { Check, Exchange, Pencil, Trash } from './icons';
+import { Money } from '../utils/display';
+import { isCorrection } from '../utils/kinds';
 import { updateTransaction } from '../api/transactions';
 import CategoryPicker from './CategoryPicker';
 
@@ -89,6 +91,52 @@ export default function TransactionEditModal({
       setError(err.message);
       setBusy(false);
     }
+  }
+
+  // A balance correction is the difference one day's check found, so there is
+  // nothing in it to edit: change the amount and it is the difference between
+  // nothing in particular. It can be deleted, which undoes the check, and the
+  // account checked again.
+  if (isCorrection(entry.kind)) {
+    const account = accountsById[entry.account_id];
+    return (
+      <Modal
+        title="Balance correction"
+        icon={<Check />}
+        subtitle={[account?.name ?? entry.account_name, formatMonth(entry.month)].filter(Boolean).join(' · ')}
+        onClose={onClose}
+      >
+        <div className="stack">
+          <p className="secondary" style={{ margin: 0 }}>
+            Added when this account was checked against the bank
+            {entry.entry_date
+              ? ` on ${new Date(`${entry.entry_date}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' })}`
+              : ''}
+            : the bank had{' '}
+            <b>
+              <Money amount={entry.amount} currency={account?.currency ?? entry.currency} />{' '}
+              {entry.kind === 'correction_in' ? 'more' : 'less'}
+            </b>{' '}
+            than bayt. It moves the balance only, and is not counted as spending or income.
+          </p>
+          <p className="muted" style={{ margin: 0, fontSize: '.88rem' }}>
+            It cannot be edited. Delete it to undo the correction, then check the account again.
+          </p>
+          <div className="modal-actions">
+            {onDelete ? (
+              <button type="button" className="danger" onClick={() => onDelete(entry)}>
+                <Trash size={14} /> Delete
+              </button>
+            ) : (
+              <span />
+            )}
+            <button type="button" onClick={onClose}>
+              Close
+            </button>
+          </div>
+        </div>
+      </Modal>
+    );
   }
 
   // Both halves of a transfer have to be in hand before it can be edited, and

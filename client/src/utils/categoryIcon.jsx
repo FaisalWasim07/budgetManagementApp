@@ -1,5 +1,6 @@
 import {
   Bag,
+  Check,
   Bank,
   Bolt,
   Book,
@@ -56,6 +57,9 @@ export function iconForCategory(category, { fallback = Tag } = {}) {
 // called it, and money arriving with no category is income.
 export function iconForEntry({ kind, category, description }) {
   if (kind === 'transfer_in' || kind === 'transfer_out') return Exchange;
+  // A balance correction is the account being squared with the bank: a tick,
+  // whatever it was called.
+  if (kind === 'correction_in' || kind === 'correction_out') return Check;
   const named = iconForCategory(category || description, { fallback: null });
   if (named) return named;
   return kind === 'income' ? Wallet : Tag;
